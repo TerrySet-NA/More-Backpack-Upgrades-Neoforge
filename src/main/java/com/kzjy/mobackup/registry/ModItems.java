@@ -1,25 +1,19 @@
-/*
- * Copyright (C) 2026 TerrySet
- * This library is free software; you can redistribute it and/or
- * modify it under the terms of the GNU Lesser General Public
- * License as published by the Free Software Foundation; either
- * version 2.1 of the License, or (at your option) any later version.
- */
-
 package com.kzjy.mobackup.registry;
 
-import java.util.function.Supplier;
-
 import com.kzjy.mobackup.MoBackup;
+import com.kzjy.mobackup.item.AdvancedAmmoUpgradeItem;
 import com.kzjy.mobackup.item.DimensionalAlchemyUpgradeItem;
 import com.kzjy.mobackup.item.DimensionalDepositUpgradeItem;
 import com.kzjy.mobackup.item.DimensionalFeedingUpgradeItem;
 import com.kzjy.mobackup.item.DimensionalMagnetUpgradeItem;
+import com.kzjy.mobackup.item.DimensionalNetworkUpgradeItem;
 import com.kzjy.mobackup.item.DimensionalPickupUpgradeItem;
 import com.kzjy.mobackup.item.DimensionalPumpUpgradeItem;
 import com.kzjy.mobackup.item.DimensionalRefillUpgradeItem;
 import com.kzjy.mobackup.item.DimensionalRestockUpgradeItem;
+import com.kzjy.mobackup.item.NetworkAmmoUpgradeItem;
 
+import net.minecraft.world.item.Item;
 import net.neoforged.bus.api.IEventBus;
 import net.neoforged.neoforge.registries.DeferredItem;
 import net.neoforged.neoforge.registries.DeferredRegister;
@@ -29,51 +23,26 @@ import net.p3pp3rf1y.sophisticatedbackpacks.Config;
 public class ModItems {
     public static final DeferredRegister.Items ITEMS = DeferredRegister.createItems(MoBackup.MOD_ID);
 
-    // =========================================================================
-    // 8 種次元版升級 (跨維度連線：IS_DIMENSIONAL = true)
-    // =========================================================================
-    public static final DeferredItem<DimensionalMagnetUpgradeItem> DIMENSIONAL_MAGNET_UPGRADE = ITEMS.register(
-            "dimensional_magnet_upgrade",
-            () -> new DimensionalMagnetUpgradeItem(
-                    Config.SERVER.advancedMagnetUpgrade.magnetRange::get,
-                    Config.SERVER.advancedMagnetUpgrade.filterSlots::get,
-                    true));
+    public static final DeferredItem<Item> ADVANCED_UPGRADE = ITEMS.register(
+            "advanced_upgrade",
+            () -> new Item(new Item.Properties()));
 
-    public static final DeferredItem<DimensionalPickupUpgradeItem> DIMENSIONAL_PICKUP_UPGRADE = ITEMS.register(
-            "dimensional_pickup_upgrade",
-            () -> new DimensionalPickupUpgradeItem(
-                    Config.SERVER.advancedPickupUpgrade.filterSlots::get,
-                    true));
+    public static final DeferredItem<Item> NETWORK_UPGRADE = ITEMS.register(
+            "network_upgrade",
+            () -> new Item(new Item.Properties()));
 
-    public static final DeferredItem<DimensionalDepositUpgradeItem> DIMENSIONAL_DEPOSIT_UPGRADE = ITEMS.register(
-            "dimensional_deposit_upgrade",
-            () -> new DimensionalDepositUpgradeItem(true));
+    public static final DeferredItem<DimensionalNetworkUpgradeItem> DIMENSIONAL_NETWORK_UPGRADE = ITEMS.register(
+            "dimensional_network_upgrade",
+            DimensionalNetworkUpgradeItem::new);
 
-    public static final DeferredItem<DimensionalFeedingUpgradeItem> DIMENSIONAL_FEEDING_UPGRADE = ITEMS.register(
-            "dimensional_feeding_upgrade",
-            () -> new DimensionalFeedingUpgradeItem(true));
+    public static final DeferredItem<AdvancedAmmoUpgradeItem> ADVANCED_AMMO_UPGRADE = ITEMS.register(
+            "advanced_ammo_upgrade",
+            AdvancedAmmoUpgradeItem::new);
 
-    public static final DeferredItem<DimensionalRefillUpgradeItem> DIMENSIONAL_REFILL_UPGRADE = ITEMS.register(
-            "dimensional_refill_upgrade",
-            () -> new DimensionalRefillUpgradeItem(true));
+    public static final DeferredItem<NetworkAmmoUpgradeItem> NETWORK_AMMO_UPGRADE = ITEMS.register(
+            "network_ammo_upgrade",
+            NetworkAmmoUpgradeItem::new);
 
-    public static final DeferredItem<DimensionalRestockUpgradeItem> DIMENSIONAL_RESTOCK_UPGRADE = ITEMS.register(
-            "dimensional_restock_upgrade",
-            () -> new DimensionalRestockUpgradeItem(true));
-
-    public static final DeferredItem<DimensionalPumpUpgradeItem> DIMENSIONAL_PUMP_UPGRADE = ITEMS.register(
-            "dimensional_pump_upgrade",
-            () -> new DimensionalPumpUpgradeItem(true));
-
-    public static final DeferredItem<DimensionalAlchemyUpgradeItem> DIMENSIONAL_ALCHEMY_UPGRADE = ITEMS.register(
-            "dimensional_alchemy_upgrade",
-            () -> new DimensionalAlchemyUpgradeItem(
-                    Config.SERVER.advancedAlchemyUpgrade.filterSlots::get,
-                    true));
-
-    // =========================================================================
-    // 8 種網路版升級 (同維度連線：IS_DIMENSIONAL = false，共用 Item 類別)
-    // =========================================================================
     public static final DeferredItem<DimensionalMagnetUpgradeItem> NETWORK_MAGNET_UPGRADE = ITEMS.register(
             "network_magnet_upgrade",
             () -> new DimensionalMagnetUpgradeItem(

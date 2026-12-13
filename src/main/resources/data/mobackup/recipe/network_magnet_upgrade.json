@@ -2,7 +2,7 @@
   "neoforge:conditions": [
     {
       "type": "sophisticatedcore:item_enabled",
-      "itemRegistryName": "mobackup:network_magnet_upgrade"
+      "itemRegistryName": "mobackup:network_pickup_upgrade"
     }
   ],
   "type": "minecraft:crafting_shaped",

@@ -1,33 +1,22 @@
 {
+  "item.mobackup.advanced_upgrade": "Advanced Upgrade",
+
+  "item.mobackup.network_upgrade": "Network Upgrade",
+
   "item.mobackup.network_magnet_upgrade": "Wireless Magnet Upgrade",
   "item.mobackup.network_magnet_upgrade.tooltip": "Pulls item drops in range into the bound RS network",
   "gui.mobackup.upgrade.network_magnet": "Wireless Magnet",
   "gui.mobackup.upgrade.network_magnet.tooltip": "Wireless Magnet Upgrade Settings",
-
-  "item.mobackup.dimensional_magnet_upgrade": "Dimensional Magnet Upgrade",
-  "item.mobackup.dimensional_magnet_upgrade.tooltip": "Pulls item drops in range into the bound RS network",
-  "gui.mobackup.upgrade.dimensional_magnet": "Dimensional Magnet",
-  "gui.mobackup.upgrade.dimensional_magnet.tooltip": "Dimensional Magnet Upgrade Settings",
 
   "item.mobackup.network_pickup_upgrade": "Wireless Pickup Upgrade",
   "item.mobackup.network_pickup_upgrade.tooltip": "Inserts picked up items into the bound RS network",
   "gui.mobackup.upgrade.network_pickup": "Wireless Pickup",
   "gui.mobackup.upgrade.network_pickup.tooltip": "Wireless Pickup Upgrade Settings",
 
-  "item.mobackup.dimensional_pickup_upgrade": "Dimensional Pickup Upgrade",
-  "item.mobackup.dimensional_pickup_upgrade.tooltip": "Inserts picked up items into the bound RS network",
-  "gui.mobackup.upgrade.dimensional_pickup": "Dimensional Pickup",
-  "gui.mobackup.upgrade.dimensional_pickup.tooltip": "Dimensional Pickup Upgrade Settings",
-
   "item.mobackup.network_feeding_upgrade": "Wireless Feeding Upgrade",
   "item.mobackup.network_feeding_upgrade.tooltip": "Feeds the player using food from the bound RS network",
   "gui.mobackup.upgrade.network_feeding": "Wireless Feeding",
   "gui.mobackup.upgrade.network_feeding.tooltip": "Wireless Feeding Upgrade Settings",
-
-  "item.mobackup.dimensional_feeding_upgrade": "Dimensional Feeding Upgrade",
-  "item.mobackup.dimensional_feeding_upgrade.tooltip": "Feeds the player using food from the bound RS network",
-  "gui.mobackup.upgrade.dimensional_feeding": "Dimensional Feeding",
-  "gui.mobackup.upgrade.dimensional_feeding.tooltip": "Dimensional Feeding Upgrade Settings",
 
   "item.mobackup.network_refill_upgrade": "Wireless Refill Upgrade",
   "item.mobackup.network_refill_upgrade.tooltip": "Refills target slots from the bound RS network",
@@ -36,52 +25,38 @@
   "gui.mobackup.upgrade.network_refill": "Wireless Refill",
   "gui.mobackup.upgrade.network_refill.tooltip": "Wireless Refill Upgrade Settings",
 
-  "item.mobackup.dimensional_refill_upgrade": "Dimensional Refill Upgrade",
-  "item.mobackup.dimensional_refill_upgrade.tooltip": "Refills target slots from the bound RS network",
-  "gui.sophisticatedbackpacks.upgrades.dimensional_refill": "Dimensional Refill",
-  "gui.sophisticatedbackpacks.upgrades.dimensional_refill.tooltip": "Dimensional Refill Upgrade Settings",
-  "gui.mobackup.upgrade.dimensional_refill": "Dimensional Refill",
-  "gui.mobackup.upgrade.dimensional_refill.tooltip": "Dimensional Refill Upgrade Settings",
-
   "item.mobackup.network_restock_upgrade": "Wireless Restock Upgrade",
-  "item.mobackup.network_restock_upgrade.tooltip": "Restocks items from containers or the bound RS network",
+  "item.mobackup.network_restock_upgrade.tooltip": "Restocks items from containers or an RS network",
   "gui.mobackup.upgrade.network_restock": "Wireless Restock",
   "gui.mobackup.upgrade.network_restock.tooltip": "Wireless Restock Upgrade Settings",
 
-  "item.mobackup.dimensional_restock_upgrade": "Dimensional Restock Upgrade",
-  "item.mobackup.dimensional_restock_upgrade.tooltip": "Restocks items from containers or the RS network",
-  "gui.mobackup.upgrade.dimensional_restock": "Dimensional Restock",
-  "gui.mobackup.upgrade.dimensional_restock.tooltip": "Dimensional Restock Upgrade Settings",
-
   "item.mobackup.network_deposit_upgrade": "Wireless Deposit Upgrade",
-  "item.mobackup.network_deposit_upgrade.tooltip": "Deposits items from the backpack into containers or the bound RS network",
+  "item.mobackup.network_deposit_upgrade.tooltip": "Deposits backpack items into containers or an RS network",
   "gui.mobackup.upgrade.network_deposit": "Wireless Deposit",
   "gui.mobackup.upgrade.network_deposit.tooltip": "Wireless Deposit Upgrade Settings",
-
-  "item.mobackup.dimensional_deposit_upgrade": "Dimensional Deposit Upgrade",
-  "item.mobackup.dimensional_deposit_upgrade.tooltip": "Deposits items from the backpack into containers or the RS network",
-  "gui.mobackup.upgrade.dimensional_deposit": "Dimensional Deposit",
-  "gui.mobackup.upgrade.dimensional_deposit.tooltip": "Dimensional Deposit Upgrade Settings",
 
   "item.mobackup.network_pump_upgrade": "Wireless Pump Upgrade",
   "item.mobackup.network_pump_upgrade.tooltip": "Pumps fluids in range into the bound RS network",
   "gui.mobackup.upgrade.network_pump": "Wireless Pump",
   "gui.mobackup.upgrade.network_pump.tooltip": "Wireless Pump Upgrade Settings",
 
-  "item.mobackup.dimensional_pump_upgrade": "Dimensional Pump Upgrade",
-  "item.mobackup.dimensional_pump_upgrade.tooltip": "Pumps fluids in range into the bound RS network",
-  "gui.mobackup.upgrade.dimensional_pump": "Dimensional Pump",
-  "gui.mobackup.upgrade.dimensional_pump.tooltip": "Dimensional Pump Upgrade Settings",
-
   "item.mobackup.network_alchemy_upgrade": "Wireless Alchemy Upgrade",
-  "item.mobackup.network_alchemy_upgrade.tooltip": "Applies potions, foods, or milk from the bound RS network",
+  "item.mobackup.network_alchemy_upgrade.tooltip": "Applies potions, special foods, or milk from the bound RS network",
   "gui.mobackup.upgrade.network_alchemy": "Wireless Alchemy",
   "gui.mobackup.upgrade.network_alchemy.tooltip": "Wireless Alchemy Upgrade Settings",
 
-  "item.mobackup.dimensional_alchemy_upgrade": "Dimensional Alchemy Upgrade",
-  "item.mobackup.dimensional_alchemy_upgrade.tooltip": "Applies potions, foods, or milk from the bound RS network",
-  "gui.mobackup.upgrade.dimensional_alchemy": "Dimensional Alchemy",
-  "gui.mobackup.upgrade.dimensional_alchemy.tooltip": "Dimensional Alchemy Upgrade Settings",
+  "item.mobackup.advanced_ammo_upgrade": "Advanced Ammo Upgrade",
+  "item.mobackup.advanced_ammo_upgrade.tooltip": "Supplies ammo from the backpack",
+  "gui.mobackup.upgrade.advanced_ammo": "Advanced Ammo",
+  "gui.mobackup.upgrade.advanced_ammo.tooltip": "Advanced Ammo Upgrade Settings",
+
+  "item.mobackup.network_ammo_upgrade": "Wireless Ammo Upgrade",
+  "item.mobackup.network_ammo_upgrade.tooltip": "Supplies ammo from the bound RS network",
+  "gui.mobackup.upgrade.network_ammo": "Wireless Ammo",
+  "gui.mobackup.upgrade.network_ammo.tooltip": "Wireless Ammo Upgrade Settings",
+
+  "item.mobackup.dimensional_network_upgrade": "Dimensional Network Upgrade",
+  "item.mobackup.dimensional_network_upgrade.tooltip": "Wireless Base Station!",
 
   "creativetab.mobackup_tab": "More Backpack Upgrades",
 
@@ -93,6 +68,10 @@
   "gui.mobackup.status.deposit_only_one_allowed": "Only one deposit upgrade is allowed in the backpack!",
   "gui.mobackup.status.pump_only_one_allowed": "Only one pump upgrade is allowed in the backpack!",
   "gui.mobackup.status.alchemy_only_one_allowed": "Only one alchemy upgrade is allowed in the backpack!",
+  "gui.mobackup.status.ammo_only_one_allowed": "Only one ammo upgrade is allowed in the backpack!",
+  "gui.mobackup.status.dimensional_network_only_one_allowed": "Only one dimensional network upgrade is allowed in the backpack!",
+
+  "misc.mobackup.tacz_required": "Requires Timeless and Classics Zero (TaCZ)",
 
   "gui.mobackup.button.priority_toggle_rs_1": "Priority: RS Network",
   "gui.mobackup.button.priority_toggle_rs_2": "Prioritize RS Network",
@@ -100,6 +79,9 @@
   "gui.mobackup.button.priority_toggle_backpack_1": "Priority: Backpack",
   "gui.mobackup.button.priority_toggle_backpack_2": "Prioritize Backpack",
   "gui.mobackup.button.priority_toggle_backpack_3": "Use RS network when backpack is insufficient",
+  "gui.mobackup.button.priority_toggle_inventory_1": "Priority: Inventory",
+  "gui.mobackup.button.priority_toggle_inventory_2": "Prioritize Inventory",
+  "gui.mobackup.button.priority_toggle_inventory_3": "Use backpack when inventory is insufficient",
   "gui.mobackup.button.quick_deposit_1": "Quick Deposit",
   "gui.mobackup.button.quick_deposit_2": "Deposit targets into the bound RS network",
   "gui.mobackup.button.quick_restock_1": "Quick Restock",

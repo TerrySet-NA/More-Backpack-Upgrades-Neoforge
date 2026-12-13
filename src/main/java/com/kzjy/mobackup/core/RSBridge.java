@@ -1,11 +1,3 @@
-/*
- * Copyright (C) 2026 TerrySet
- * This library is free software; you can redistribute it and/or
- * modify it under the terms of the GNU Lesser General Public
- * License as published by the Free Software Foundation; either
- * version 2.1 of the License, or (at your option) any later version.
- */
-
 package com.kzjy.mobackup.core;
 
 import java.util.Map;
@@ -53,10 +45,6 @@ public class RSBridge {
 
     private static final SecurityActor EMPTY_ACTOR = new SecurityActor() {};
 
-    // =========================================================================
-    // 綁定座標讀寫 (使用原生 DataComponent<GlobalPos> destination)
-    // =========================================================================
-
     public static void saveCoordinate(ItemStack stack, Level level, BlockPos pos) {
         stack.set(ModDataComponents.DESTINATION.get(), GlobalPos.of(level.dimension(), pos));
     }
@@ -85,12 +73,8 @@ public class RSBridge {
         if (stack.getItem() instanceof IRSLinkedItem linked) {
             return linked.isDimensional();
         }
-        return true;
+        return false;
     }
-
-    // =========================================================================
-    // 網路解析與驗證 (含精確距離/範圍檢測)
-    // =========================================================================
 
     @Nullable
     public static Network getNetwork(Level level, ItemStack stack) {
@@ -127,12 +111,12 @@ public class RSBridge {
         BlockPos targetPos = target.pos();
         ResourceKey<Level> targetDim = target.dimension();
 
-        // 1. 維度檢測：網路版 (Network) 嚴格禁止跨維度連線
-        boolean dimensional = isDimensional(stack);
+        Player effectivePlayer = player != null ? player : PickupContext.current();
+        boolean dimensional = isDimensional(stack)
+                || DimensionalNetworkHelper.hasActiveDimensionalNetwork(effectivePlayer);
 
-        // 2. 解析 RS 網路實體（網路本身狀態可走 20 ticks 快取）
         long gameTime = level.getGameTime();
-        UUID playerUuid = player != null ? player.getUUID() : null;
+        UUID playerUuid = effectivePlayer != null ? effectivePlayer.getUUID() : null;
         NetworkCacheKey cacheKey = new NetworkCacheKey(targetDim, targetPos, playerUuid, requiredPerm);
 
         CachedNetworkEntry entry = CACHE_POOL.get(cacheKey);
@@ -140,7 +124,7 @@ public class RSBridge {
         if (entry != null && gameTime >= entry.timestamp() && (gameTime - entry.timestamp() < NETWORK_CACHE_TICKS)) {
             resolvedNetwork = entry.network();
         } else {
-            resolvedNetwork = resolveAndValidateNetwork(level, targetDim, targetPos, player, requiredPerm);
+            resolvedNetwork = resolveAndValidateNetwork(level, targetDim, targetPos, effectivePlayer, requiredPerm);
             if (resolvedNetwork != null) {
                 CACHE_POOL.put(cacheKey, new CachedNetworkEntry(resolvedNetwork, gameTime));
             }
@@ -153,17 +137,11 @@ public class RSBridge {
             return null;
         }
 
-        // 3. 🎯 核心距離檢測：若是「網路版 (Network)」，必須即時檢測是否在無線發射器範圍內！
         if (!dimensional) {
-            Vec3 posToCheck = player != null ? player.position() : (currentBlockPos != null ? Vec3.atCenterOf(currentBlockPos) : null);;
-            if (posToCheck == null && player != null) {
-                posToCheck = player.position();
-            }
-            if (posToCheck == null && PickupContext.current() != null) {
-                posToCheck = PickupContext.current().position();
-            }
+            Vec3 posToCheck = effectivePlayer != null
+                    ? effectivePlayer.position()
+                    : (currentBlockPos != null ? Vec3.atCenterOf(currentBlockPos) : null);
 
-            // 網路版若拿不到當前操作位置，或已走出 RS 無線發射器覆蓋半徑，直接斷線拒絕！
             if (posToCheck == null || !isInWirelessRange(resolvedNetwork, level.dimension(), posToCheck)) {
                 return null;
             }
@@ -197,9 +175,6 @@ public class RSBridge {
         return energy != null && energy.getStored() > 0;
     }
 
-    /**
-     * 檢測目標座標是否在 RS 無線發射器（Wireless Transmitter）覆蓋範圍內
-     */
     public static boolean isInWirelessRange(@Nullable Network network, ResourceKey<Level> currentDim, Vec3 currentPos) {
         if (network == null) return false;
         NetworkItemPlayerValidator.PlayerCoordinates coordinates = new NetworkItemPlayerValidator.PlayerCoordinates(

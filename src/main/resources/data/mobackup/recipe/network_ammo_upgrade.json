@@ -1,0 +1,14 @@
+{
+  "type": "minecraft:smithing_transform",
+  "template": [],
+  "base": {
+    "item": "mobackup:advanced_ammo_upgrade"
+  },
+  "addition": {
+    "item": "refinedstorage:controller"
+  },
+  "result": {
+    "count": 1,
+    "id": "mobackup:network_ammo_upgrade"
+  }
+}

@@ -1,0 +1,29 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "pattern": [
+    " E ",
+    "IPI",
+    "RAR"
+  ],
+  "key": {
+    "E": {
+      "tag": "c:ender_pearls"
+    },
+    "I": {
+      "tag": "c:ingots/iron"
+    },
+    "R": {
+      "tag": "c:dusts/redstone"
+    },
+    "P": {
+      "item": "mobackup:advanced_upgrade"
+    },
+    "A": {
+      "item": "tacz:ammo_box"
+    }
+  },
+  "result": {
+    "count": 1,
+    "id": "mobackup:advanced_ammo_upgrade"
+  }
+}

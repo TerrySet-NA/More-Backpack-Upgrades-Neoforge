@@ -3,14 +3,21 @@
   "minVersion": "0.8",
   "package": "com.kzjy.mobackup.mixin",
   "compatibilityLevel": "JAVA_21",
+  "plugin": "com.kzjy.mobackup.mixin.MoBackupMixinPlugin",
   "mixins": [
-    "StorageUpgradeSlotMixin", 
+    "StorageUpgradeSlotMixin",
     "StorageContainerMenuBaseMixin",
-    "FluidFilterControlInvoker", 
-    "AlchemyUpgradeWrapperAccessor", 
-    "DepositFilterLogicMixin", 
-    "RefillUpgradeTabAccessor", 
-    "ItemEntityAccessor"
+    "FluidFilterControlInvoker",
+    "AlchemyUpgradeWrapperAccessor",
+    "DepositFilterLogicMixin",
+    "RefillUpgradeTabAccessor",
+    "ItemEntityAccessor",
+    "NetworkItemContextImplMixin",
+    "compat.tacz.AbstractGunItemMixin",
+    "compat.tacz.ModernKineticGunScriptAPIMixin"
+  ],
+  "client": [
+    "compat.tacz.ClientAmmoCountMixin"
   ],
   "injectors": {
     "defaultRequire": 1

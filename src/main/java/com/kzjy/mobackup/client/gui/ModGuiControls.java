@@ -1,14 +1,10 @@
-/*
- * Copyright (C) 2026 TerrySet
- * This library is free software; you can redistribute it and/or
- * modify it under the terms of the GNU Lesser General Public
- * License as published by the Free Software Foundation; either
- * version 2.1 of the License, or (at your option) any later version.
- */
-
 package com.kzjy.mobackup.client.gui;
 
+import java.util.Map;
+
 import com.kzjy.mobackup.MoBackup;
+import com.kzjy.mobackup.upgrade.AmmoUpgradeContainer;
+import com.kzjy.mobackup.upgrade.IAmmoSupplyUpgrade;
 import com.kzjy.mobackup.upgrade.IPriorityRoutingUpgrade;
 
 import net.minecraft.ChatFormatting;
@@ -29,7 +25,7 @@ import net.p3pp3rf1y.sophisticatedcore.common.gui.UpgradeContainerBase;
 @SuppressWarnings("null")
 public class ModGuiControls {
 
-    public static final ResourceLocation RS_WIRELESS_GRID_TEXTURE = 
+    public static final ResourceLocation RS_WIRELESS_GRID_TEXTURE =
             ResourceLocation.fromNamespaceAndPath(MoBackup.MOD_ID, "textures/button/icon.png");
 
     private static TextureBlitData PUV(UV uv) {
@@ -42,19 +38,14 @@ public class ModGuiControls {
         );
     }
 
-    // =========================================================================
-    // 1. 通用雙向優先級切換開關 (全面改為 Data Component)
-    // =========================================================================
     public static final ButtonDefinition.Toggle<Boolean> PRIORITY_TOGGLE = ButtonDefinitions.createToggleButtonDefinition(
             ButtonDefinitions.getBooleanStateData(
-                    // true: RS 網路優先
                     new ToggleButton.StateData(
                             PUV(new UV(16 * 2, 0)),
                             Component.translatable("gui.mobackup.button.priority_toggle_rs_1").withStyle(ChatFormatting.AQUA),
                             Component.translatable("gui.mobackup.button.priority_toggle_rs_2").withStyle(ChatFormatting.GRAY),
                             Component.translatable("gui.mobackup.button.priority_toggle_rs_3").withStyle(ChatFormatting.DARK_GRAY).withStyle(ChatFormatting.ITALIC)
                     ),
-                    // false: 背包優先
                     GuiHelper.getButtonStateData(new UV(16 * 4, 16 * 3), Dimension.SQUARE_16, new Position(1, 1),
                             Component.translatable("gui.mobackup.button.priority_toggle_backpack_1").withStyle(ChatFormatting.GOLD),
                             Component.translatable("gui.mobackup.button.priority_toggle_backpack_2").withStyle(ChatFormatting.GRAY),
@@ -69,20 +60,55 @@ public class ModGuiControls {
                 button -> {
                     ItemStack stack = container.getUpgradeStack();
                     boolean newMode = !IPriorityRoutingUpgrade.isNetworkFirst(stack);
-
-                    // 1.21.1 客戶端本地樂觀更新：直接寫入 Data Component，無 NBT
                     IPriorityRoutingUpgrade.setNetworkFirst(stack, newMode);
-
-                    // 同步發送至伺服端
                     container.sendBooleanToServer("mobackup:priority", newMode);
                 },
                 () -> IPriorityRoutingUpgrade.isNetworkFirst(container.getUpgradeStack())
         );
     }
 
-    // =========================================================================
-    // 2. 卸貨升級：一鍵傳送背包目標物至 RS 網路按鈕
-    // =========================================================================
+    public static final ButtonDefinition.Toggle<Integer> AMMO_PRIORITY_TOGGLE = ButtonDefinitions.createToggleButtonDefinition(
+            Map.of(
+                    IAmmoSupplyUpgrade.PRIORITY_BACKPACK,
+                    GuiHelper.getButtonStateData(new UV(16 * 4, 16 * 3), Dimension.SQUARE_16, new Position(1, 1),
+                            Component.translatable("gui.mobackup.button.priority_toggle_backpack_1").withStyle(ChatFormatting.GOLD),
+                            Component.translatable("gui.mobackup.button.priority_toggle_backpack_2").withStyle(ChatFormatting.GRAY),
+                            Component.translatable("gui.mobackup.button.priority_toggle_backpack_3").withStyle(ChatFormatting.DARK_GRAY).withStyle(ChatFormatting.ITALIC)),
+
+                    IAmmoSupplyUpgrade.PRIORITY_INVENTORY,
+                    GuiHelper.getButtonStateData(new UV(16 * 10, 16 * 6), Dimension.SQUARE_16, new Position(1, 1),
+                            Component.translatable("gui.mobackup.button.priority_toggle_inventory_1").withStyle(ChatFormatting.GREEN),
+                            Component.translatable("gui.mobackup.button.priority_toggle_inventory_2").withStyle(ChatFormatting.GRAY),
+                            Component.translatable("gui.mobackup.button.priority_toggle_inventory_3").withStyle(ChatFormatting.DARK_GRAY).withStyle(ChatFormatting.ITALIC)),
+
+                    IAmmoSupplyUpgrade.PRIORITY_NETWORK,
+                    new ToggleButton.StateData(
+                            PUV(new UV(16 * 2, 0)),
+                            Component.translatable("gui.mobackup.button.priority_toggle_rs_1").withStyle(ChatFormatting.AQUA),
+                            Component.translatable("gui.mobackup.button.priority_toggle_rs_2").withStyle(ChatFormatting.GRAY),
+                            Component.translatable("gui.mobackup.button.priority_toggle_rs_3").withStyle(ChatFormatting.DARK_GRAY).withStyle(ChatFormatting.ITALIC)
+                    )
+            )
+    );
+
+    public static ToggleButton<Integer> createAmmoPriorityButton(Position position, UpgradeContainerBase<?, ?> container) {
+        return new ToggleButton<>(
+                position,
+                AMMO_PRIORITY_TOGGLE,
+                button -> {
+                    ItemStack stack = container.getUpgradeStack();
+                    int nextMode = IAmmoSupplyUpgrade.nextPriorityMode(stack);
+                    IAmmoSupplyUpgrade.setPriorityMode(stack, nextMode);
+                    container.sendDataToServer(() -> {
+                        CompoundTag tag = new CompoundTag();
+                        tag.putInt(AmmoUpgradeContainer.DATA_AMMO_PRIORITY, nextMode);
+                        return tag;
+                    });
+                },
+                () -> IAmmoSupplyUpgrade.getPriorityMode(container.getUpgradeStack())
+        );
+    }
+
     public static final ButtonDefinition.Toggle<Boolean> QUICK_DEPOSIT_TOGGLE = ButtonDefinitions.createToggleButtonDefinition(
             ButtonDefinitions.getBooleanStateData(
                     new ToggleButton.StateData(
@@ -111,9 +137,6 @@ public class ModGuiControls {
         );
     }
 
-    // =========================================================================
-    // 3. 取貨升級：一鍵從 RS 網路補貨目標物至背包按鈕
-    // =========================================================================
     public static final ButtonDefinition.Toggle<Boolean> QUICK_RESTOCK_TOGGLE = ButtonDefinitions.createToggleButtonDefinition(
             ButtonDefinitions.getBooleanStateData(
                     new ToggleButton.StateData(

@@ -1,23 +1,19 @@
-/*
- * Copyright (C) 2026 TerrySet
- * This library is free software; you can redistribute it and/or
- * modify it under the terms of the GNU Lesser General Public
- * License as published by the Free Software Foundation; either
- * version 2.1 of the License, or (at your option) any later version.
- */
-
 package com.kzjy.mobackup;
 
-import java.util.List;
 import java.util.Objects;
 
 import com.kzjy.mobackup.client.gui.*;
+import com.kzjy.mobackup.compat.tacz.TaczCompatInit;
 import com.kzjy.mobackup.core.PickupContext;
 import com.kzjy.mobackup.core.RSBridge;
 import com.kzjy.mobackup.item.IRSLinkedItem;
+import com.kzjy.mobackup.network.ClientTaczAmmoCache;
+import com.kzjy.mobackup.network.TaczAmmoSyncPayload;
 import com.kzjy.mobackup.registry.ModCreativeModeTabs;
 import com.kzjy.mobackup.registry.ModDataComponents;
 import com.kzjy.mobackup.registry.ModItems;
+import com.kzjy.mobackup.upgrade.AmmoUpgradeContainer;
+import com.kzjy.mobackup.wrapper.AdvancedAmmoUpgradeWrapper;
 import com.kzjy.mobackup.wrapper.DimensionalDepositUpgradeWrapper;
 import com.kzjy.mobackup.wrapper.DimensionalRestockUpgradeWrapper;
 import com.refinedmods.refinedstorage.api.network.Network;
@@ -38,26 +34,26 @@ import net.neoforged.bus.api.EventPriority;
 import net.neoforged.bus.api.IEventBus;
 import net.neoforged.bus.api.SubscribeEvent;
 import net.neoforged.fml.ModContainer;
+import net.neoforged.fml.ModList;
 import net.neoforged.fml.common.EventBusSubscriber;
 import net.neoforged.fml.common.Mod;
 import net.neoforged.fml.event.lifecycle.FMLClientSetupEvent;
 import net.neoforged.fml.event.lifecycle.FMLCommonSetupEvent;
+import net.neoforged.neoforge.client.event.ClientPlayerNetworkEvent;
 import net.neoforged.neoforge.common.NeoForge;
 import net.neoforged.neoforge.event.entity.player.ItemEntityPickupEvent;
 import net.neoforged.neoforge.event.entity.player.PlayerInteractEvent;
-import net.p3pp3rf1y.sophisticatedbackpacks.Config;
+import net.neoforged.neoforge.network.event.RegisterPayloadHandlersEvent;
+import net.neoforged.neoforge.network.registration.PayloadRegistrar;
 import net.p3pp3rf1y.sophisticatedbackpacks.backpack.BackpackItem;
 import net.p3pp3rf1y.sophisticatedbackpacks.backpack.wrapper.BackpackWrapper;
 import net.p3pp3rf1y.sophisticatedbackpacks.backpack.wrapper.IBackpackWrapper;
-import net.p3pp3rf1y.sophisticatedbackpacks.client.gui.SBPButtonDefinitions;
 import net.p3pp3rf1y.sophisticatedbackpacks.upgrades.deposit.DepositUpgradeContainer;
 import net.p3pp3rf1y.sophisticatedbackpacks.upgrades.deposit.DepositUpgradeWrapper;
 import net.p3pp3rf1y.sophisticatedbackpacks.upgrades.refill.RefillUpgradeContainer;
 import net.p3pp3rf1y.sophisticatedbackpacks.upgrades.refill.RefillUpgradeWrapper;
 import net.p3pp3rf1y.sophisticatedbackpacks.upgrades.restock.RestockUpgradeWrapper;
-import net.p3pp3rf1y.sophisticatedcore.client.gui.StorageScreenBase;
 import net.p3pp3rf1y.sophisticatedcore.client.gui.UpgradeGuiManager;
-import net.p3pp3rf1y.sophisticatedcore.client.gui.utils.Position;
 import net.p3pp3rf1y.sophisticatedcore.common.gui.UpgradeContainerRegistry;
 import net.p3pp3rf1y.sophisticatedcore.common.gui.UpgradeContainerType;
 import net.p3pp3rf1y.sophisticatedcore.upgrades.ContentsFilteredUpgradeContainer;
@@ -80,22 +76,25 @@ public class MoBackup {
         ModItems.register(modEventBus);
         ModCreativeModeTabs.register(modEventBus);
         modEventBus.addListener(this::commonSetup);
+        modEventBus.addListener(this::registerPayloads);
         NeoForge.EVENT_BUS.register(this);
+
+        if (ModList.get().isLoaded("tacz")) {
+            TaczCompatInit.init();
+        }
+    }
+
+    private void registerPayloads(final RegisterPayloadHandlersEvent event) {
+        PayloadRegistrar registrar = event.registrar(MOD_ID);
+        registrar.playToClient(
+                TaczAmmoSyncPayload.TYPE,
+                TaczAmmoSyncPayload.STREAM_CODEC,
+                TaczAmmoSyncPayload::handleClient
+        );
     }
 
     private void commonSetup(final FMLCommonSetupEvent event) {
         event.enqueueWork(() -> {
-            // 8 個次元版註冊
-            registerUpgrade(ModItems.DIMENSIONAL_MAGNET_UPGRADE.getId(), MAGNET_TYPE);
-            registerUpgrade(ModItems.DIMENSIONAL_PICKUP_UPGRADE.getId(), PICKUP_TYPE);
-            registerUpgrade(ModItems.DIMENSIONAL_DEPOSIT_UPGRADE.getId(), DEPOSIT_TYPE);
-            registerUpgrade(ModItems.DIMENSIONAL_FEEDING_UPGRADE.getId(), FEEDING_TYPE);
-            registerUpgrade(ModItems.DIMENSIONAL_REFILL_UPGRADE.getId(), REFILL_TYPE);
-            registerUpgrade(ModItems.DIMENSIONAL_RESTOCK_UPGRADE.getId(), RESTOCK_TYPE);
-            registerUpgrade(ModItems.DIMENSIONAL_PUMP_UPGRADE.getId(), PUMP_TYPE);
-            registerUpgrade(ModItems.DIMENSIONAL_ALCHEMY_UPGRADE.getId(), ALCHEMY_TYPE);
-
-            // 8 個網路版共用完全相同的 ContainerType
             registerUpgrade(ModItems.NETWORK_MAGNET_UPGRADE.getId(), MAGNET_TYPE);
             registerUpgrade(ModItems.NETWORK_PICKUP_UPGRADE.getId(), PICKUP_TYPE);
             registerUpgrade(ModItems.NETWORK_DEPOSIT_UPGRADE.getId(), DEPOSIT_TYPE);
@@ -104,6 +103,9 @@ public class MoBackup {
             registerUpgrade(ModItems.NETWORK_RESTOCK_UPGRADE.getId(), RESTOCK_TYPE);
             registerUpgrade(ModItems.NETWORK_PUMP_UPGRADE.getId(), PUMP_TYPE);
             registerUpgrade(ModItems.NETWORK_ALCHEMY_UPGRADE.getId(), ALCHEMY_TYPE);
+
+            registerUpgrade(ModItems.ADVANCED_AMMO_UPGRADE.getId(), AMMO_TYPE);
+            registerUpgrade(ModItems.NETWORK_AMMO_UPGRADE.getId(), AMMO_TYPE);
         });
     }
 
@@ -115,7 +117,6 @@ public class MoBackup {
         return ResourceLocation.fromNamespaceAndPath(MOD_ID, path);
     }
 
-    // 共通 ContainerType (共 8 個)
     public static final UpgradeContainerType<PickupUpgradeWrapper, ContentsFilteredUpgradeContainer<PickupUpgradeWrapper>> PICKUP_TYPE =
             new UpgradeContainerType<>(ContentsFilteredUpgradeContainer::new);
     public static final UpgradeContainerType<MagnetUpgradeWrapper, MagnetUpgradeContainer> MAGNET_TYPE =
@@ -132,6 +133,8 @@ public class MoBackup {
             new UpgradeContainerType<>(PumpUpgradeContainer::new);
     public static final UpgradeContainerType<AlchemyUpgradeWrapper, AlchemyUpgradeContainer> ALCHEMY_TYPE =
             new UpgradeContainerType<>(AlchemyUpgradeContainer::new);
+    public static final UpgradeContainerType<AdvancedAmmoUpgradeWrapper, AmmoUpgradeContainer> AMMO_TYPE =
+            new UpgradeContainerType<>(AmmoUpgradeContainer::new);
 
     @SubscribeEvent(priority = EventPriority.HIGHEST)
     public void onPickupPre(ItemEntityPickupEvent.Pre event) {
@@ -175,13 +178,11 @@ public class MoBackup {
 
             boolean handled = false;
 
-            // 卸貨升級執行
             for (DimensionalDepositUpgradeWrapper depositWrapper : backpackWrapper.getUpgradeHandler().getWrappersThatImplement(DimensionalDepositUpgradeWrapper.class)) {
                 depositWrapper.performDepositAndNotify(network, player);
                 handled = true;
             }
 
-            // 取貨升級執行
             for (DimensionalRestockUpgradeWrapper restockWrapper : backpackWrapper.getUpgradeHandler().getWrappersThatImplement(DimensionalRestockUpgradeWrapper.class)) {
                 restockWrapper.performRestockAndNotify(network, player);
                 handled = true;
@@ -207,8 +208,8 @@ public class MoBackup {
                 UpgradeGuiManager.registerTab(RESTOCK_TYPE, DimensionalRestockUpgradeTab::new);
                 UpgradeGuiManager.registerTab(PUMP_TYPE, DimensionalPumpUpgradeTab::new);
                 UpgradeGuiManager.registerTab(ALCHEMY_TYPE, DimensionalAlchemyUpgradeTab::new);
+                UpgradeGuiManager.registerTab(AMMO_TYPE, AdvancedAmmoUpgradeTab::new);
 
-                // 2. 註冊模型 Predicate: mobackup:linked
                 registerLinkedItemProperties();
             });
         }
@@ -224,6 +225,14 @@ public class MoBackup {
                     );
                 }
             }
+        }
+    }
+
+    @EventBusSubscriber(modid = MOD_ID, value = Dist.CLIENT, bus = EventBusSubscriber.Bus.GAME)
+    public static class ClientGameEvents {
+        @SubscribeEvent
+        public static void onClientLogout(ClientPlayerNetworkEvent.LoggingOut event) {
+            ClientTaczAmmoCache.clear();
         }
     }
 }

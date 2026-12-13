@@ -117,6 +117,7 @@ dependencies {
     implementation "curse.maven:refined-storage-243076:8211701"
     implementation "curse.maven:sophisticated-core-618298:8838842"
     implementation "curse.maven:sophisticated-backpacks-422301:8845926"
+    implementation "curse.maven:timeless-and-classics-zero-1028108:10115790"
 }
 
 // This block of code expands all declared replace properties in the specified resource targets.
