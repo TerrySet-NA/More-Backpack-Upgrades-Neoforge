@@ -7,16 +7,20 @@
   "mixins": [
     "StorageUpgradeSlotMixin",
     "StorageContainerMenuBaseMixin",
-    "FluidFilterControlInvoker",
     "AlchemyUpgradeWrapperAccessor",
     "DepositFilterLogicMixin",
-    "RefillUpgradeTabAccessor",
+    "ExperienceOrbAccessor",
     "ItemEntityAccessor",
     "NetworkItemContextImplMixin",
     "compat.tacz.AbstractGunItemMixin",
-    "compat.tacz.ModernKineticGunScriptAPIMixin"
+    "compat.tacz.ModernKineticGunScriptAPIMixin",
+    "compat.gunsmithlib.CapabilityBasedModCompatMixin",
+    "SlotAccessor",
+    "UpgradeItemBaseMixin"
   ],
   "client": [
+    "FluidFilterControlInvoker",
+    "RefillUpgradeTabAccessor",
     "compat.tacz.ClientAmmoCountMixin"
   ],
   "injectors": {

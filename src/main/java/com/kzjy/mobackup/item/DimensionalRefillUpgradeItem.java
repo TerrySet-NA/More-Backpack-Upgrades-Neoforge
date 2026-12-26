@@ -9,12 +9,6 @@
 package com.kzjy.mobackup.item;
 
 import com.kzjy.mobackup.wrapper.DimensionalRefillUpgradeWrapper;
-import net.minecraft.network.chat.Component;
-import net.minecraft.world.InteractionResult;
-import net.minecraft.world.item.Item;
-import net.minecraft.world.item.ItemStack;
-import net.minecraft.world.item.TooltipFlag;
-import net.minecraft.world.item.context.UseOnContext;
 import net.p3pp3rf1y.sophisticatedbackpacks.Config;
 import net.p3pp3rf1y.sophisticatedbackpacks.upgrades.refill.RefillUpgradeItem;
 import net.p3pp3rf1y.sophisticatedbackpacks.upgrades.refill.RefillUpgradeWrapper;
@@ -26,20 +20,8 @@ public class DimensionalRefillUpgradeItem extends RefillUpgradeItem implements I
     public static final UpgradeType<RefillUpgradeWrapper> TYPE = new UpgradeType<>(
             DimensionalRefillUpgradeWrapper::new);
 
-    private final boolean dimensional;
-
-    public DimensionalRefillUpgradeItem(boolean dimensional) {
-        super(Config.SERVER.advancedRefillUpgrade.filterSlots::get, true, true);
-        this.dimensional = dimensional;
-    }
-
     public DimensionalRefillUpgradeItem() {
-        this(true);
-    }
-
-    @Override
-    public boolean isDimensional() {
-        return dimensional;
+        super(Config.SERVER.advancedRefillUpgrade.filterSlots::get, true, true);
     }
 
     @Override
@@ -49,35 +31,6 @@ public class DimensionalRefillUpgradeItem extends RefillUpgradeItem implements I
 
     @Override
     public List<UpgradeConflictDefinition> getUpgradeConflicts() {
-        return List.of(new UpgradeConflictDefinition(
-                item -> item instanceof RefillUpgradeItem,
-                0,
-                Component.translatable("gui.mobackup.status.refill_only_one_allowed")
-        ));
-    }
-
-    @Override
-    public InteractionResult useOn(UseOnContext ctx) {
-        InteractionResult result = handleUseOn(ctx);
-        if (result != InteractionResult.PASS) {
-            return result;
-        }
-        return super.useOn(ctx);
-    }
-
-    @Override
-    public void appendHoverText(ItemStack stack, Item.TooltipContext context, List<Component> tooltip, TooltipFlag flagIn) {
-        super.appendHoverText(stack, context, tooltip, flagIn);
-        IRSLinkedItem.super.appendHoverText(stack, tooltip);
-    }
-
-    @Override
-    public int getUpgradesPerStorage(String storageType) {
-        return Integer.MAX_VALUE;
-    }
-
-    @Override
-    public int getUpgradesInGroupPerStorage(String storageType) {
-        return Integer.MAX_VALUE;
+        return IMoBackupUpgrade.singleConflict(RefillUpgradeItem.class, "refill_only_one_allowed");
     }
 }

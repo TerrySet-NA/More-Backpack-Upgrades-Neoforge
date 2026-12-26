@@ -1,4 +1,10 @@
 {
+  "neoforge:conditions": [
+    {
+      "type": "neoforge:mod_loaded",
+      "modid": "tacz"
+    }
+  ],
   "type": "minecraft:crafting_shaped",
   "pattern": [
     " E ",
@@ -16,7 +22,7 @@
       "tag": "c:dusts/redstone"
     },
     "P": {
-      "item": "mobackup:advanced_upgrade"
+      "item": "sophisticatedbackpacks:upgrade_base"
     },
     "A": {
       "item": "tacz:ammo_box"
@@ -24,6 +30,6 @@
   },
   "result": {
     "count": 1,
-    "id": "mobackup:advanced_ammo_upgrade"
+    "id": "mobackup:ammo_upgrade"
   }
 }

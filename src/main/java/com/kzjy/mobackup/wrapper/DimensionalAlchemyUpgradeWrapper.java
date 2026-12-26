@@ -52,6 +52,7 @@ public class DimensionalAlchemyUpgradeWrapper extends AlchemyUpgradeWrapper impl
     private ItemStack stackBeingApplied = ItemStack.EMPTY;
     private AlchemyItemDefinition defBeingApplied = null;
     private @Nullable Player actionPlayerBeingApplied = null;
+    private boolean applyingAsPlacedBlock = false;
     private BlockPos currentBlockPos = null;
 
     public DimensionalAlchemyUpgradeWrapper(IStorageWrapper storageWrapper, ItemStack upgrade, Consumer<ItemStack> upgradeSaveHandler) {
@@ -96,15 +97,17 @@ public class DimensionalAlchemyUpgradeWrapper extends AlchemyUpgradeWrapper impl
                         : ItemStack.EMPTY;
 
                 Player refundTargetPlayer = applyingToEntity instanceof Player p ? p : actionPlayerBeingApplied;
-                Player rsActor = actionPlayerBeingApplied;
+                Player rsPlayer = actionPlayerBeingApplied;
+                boolean wasPlacedBlock = applyingAsPlacedBlock;
 
                 stackBeingApplied = ItemStack.EMPTY;
                 applyingToEntity = null;
                 defBeingApplied = null;
                 actionPlayerBeingApplied = null;
+                applyingAsPlacedBlock = false;
 
                 if (!remainingStack.isEmpty()) {
-                    handleRemainingStack(level, remainingStack, refundTargetPlayer, rsActor);
+                    handleRemainingStack(level, remainingStack, refundTargetPlayer, rsPlayer, wasPlacedBlock);
                 }
 
                 nextCheckTime = level.getGameTime() + CHECK_INTERVAL;
@@ -115,11 +118,12 @@ public class DimensionalAlchemyUpgradeWrapper extends AlchemyUpgradeWrapper impl
         }
 
         if (entity instanceof LivingEntity livingEntity) {
-            applyTo(livingEntity, level, actionPlayer);
+            applyTo(livingEntity, level, actionPlayer, false);
         } else {
             List<LivingEntity> entities = level.getEntitiesOfClass(LivingEntity.class, new AABB(pos).inflate(CHECK_RADIUS), this::entityMatches);
             for (LivingEntity livingEntity : entities) {
-                applyTo(livingEntity, level, null);
+                Player targetPlayer = livingEntity instanceof Player p ? p : null;
+                applyTo(livingEntity, level, targetPlayer, true);
                 if (applying) break;
             }
         }
@@ -131,44 +135,48 @@ public class DimensionalAlchemyUpgradeWrapper extends AlchemyUpgradeWrapper impl
 
     private void abortAndRefund(Level level) {
         Player refundTargetPlayer = applyingToEntity instanceof Player p ? p : actionPlayerBeingApplied;
-        Player rsActor = actionPlayerBeingApplied;
+        Player rsPlayer = actionPlayerBeingApplied;
+        boolean wasPlacedBlock = applyingAsPlacedBlock;
 
         applying = false;
         remainingApplyTime = 0;
         applyingToEntity = null;
         defBeingApplied = null;
         actionPlayerBeingApplied = null;
+        applyingAsPlacedBlock = false;
 
         if (!stackBeingApplied.isEmpty()) {
             ItemStack toRefund = stackBeingApplied.copy();
             stackBeingApplied = ItemStack.EMPTY;
-            handleRemainingStack(level, toRefund, refundTargetPlayer, rsActor);
+            handleRemainingStack(level, toRefund, refundTargetPlayer, rsPlayer, wasPlacedBlock);
         }
         nextCheckTime = level.getGameTime() + CHECK_INTERVAL;
     }
 
-    private void handleRemainingStack(Level level, ItemStack remainingStack, @Nullable Player refundTargetPlayer, @Nullable Player actionPlayer) {
+    private void handleRemainingStack(Level level, ItemStack remainingStack, @Nullable Player refundTargetPlayer,
+                                      @Nullable Player permPlayer, boolean isPlacedBlock) {
         if (remainingStack.isEmpty()) return;
 
-        Network network = RSBridge.getNetwork(level, getUpgradeStack(), actionPlayer, this.currentBlockPos, BuiltinPermission.INSERT);
+        Network network = RSBridge.getNetwork(level, getUpgradeStack(), permPlayer, this.currentBlockPos, BuiltinPermission.INSERT, storageWrapper, isPlacedBlock);
+        Player actorPlayer = isPlacedBlock ? null : permPlayer;
         var backpackInv = storageWrapper.getInventoryForUpgradeProcessing();
 
         if (isNetworkFirst()) {
-            if (network != null) remainingStack = RSRoutingHelper.insertIntoRs(network, remainingStack, false, actionPlayer);
+            if (network != null) remainingStack = RSRoutingHelper.insertIntoRs(network, remainingStack, false, actorPlayer);
             if (!remainingStack.isEmpty()) remainingStack = backpackInv.insertItem(remainingStack, false);
         } else {
             remainingStack = backpackInv.insertItem(remainingStack, false);
             if (!remainingStack.isEmpty() && network != null) {
-                remainingStack = RSRoutingHelper.insertIntoRs(network, remainingStack, false, actionPlayer);
+                remainingStack = RSRoutingHelper.insertIntoRs(network, remainingStack, false, actorPlayer);
             }
         }
 
         if (!remainingStack.isEmpty()) {
-            SafetyRollbackHelper.fallbackToBackpackOrPlayer(remainingStack, storageWrapper, refundTargetPlayer);
+            SafetyRollbackHelper.fallbackToBackpackOrWorld(remainingStack, storageWrapper, refundTargetPlayer, level, this.currentBlockPos);
         }
     }
 
-    private void applyTo(LivingEntity livingEntity, Level level, @Nullable Player actionPlayer) {
+    private void applyTo(LivingEntity livingEntity, Level level, @Nullable Player permPlayer, boolean isPlacedBlock) {
         List<AlchemyFilterAttribute> attributes = getFilterAttributes();
 
         for (AlchemyFilterAttribute filterAttribute : attributes) {
@@ -176,7 +184,7 @@ public class DimensionalAlchemyUpgradeWrapper extends AlchemyUpgradeWrapper impl
                 for (AlchemyItemDefinition def : AlchemyUpgradeWrapperAccessor.getItemDefinitions()) {
                     if (def.filter().test(filterAttribute.filter())
                             && def.canApply().test(livingEntity, filterAttribute.filter(), shouldMatchAllEffects(), shouldMatchEffectAmplifier())) {
-                        if (tryConsumeItem(livingEntity, filterAttribute, def, level, actionPlayer)) {
+                        if (tryConsumeItem(livingEntity, filterAttribute, def, level, permPlayer, isPlacedBlock)) {
                             return;
                         }
                     }
@@ -186,32 +194,32 @@ public class DimensionalAlchemyUpgradeWrapper extends AlchemyUpgradeWrapper impl
     }
 
     private boolean tryConsumeItem(LivingEntity livingEntity, AlchemyFilterAttribute filterAttribute,
-                                   AlchemyItemDefinition def, Level level, @Nullable Player actionPlayer) {
+                                   AlchemyItemDefinition def, Level level, @Nullable Player permPlayer, boolean isPlacedBlock) {
         Predicate<ItemStack> matcher = stack -> def.filter().test(stack)
                 && def.stackMatches().test(stack, filterAttribute.filter(), shouldMatchAllEffects(), shouldMatchEffectDuration(), shouldMatchEffectAmplifier());
 
-        Player refundTargetPlayer = livingEntity instanceof Player p ? p : actionPlayer;
+        Player refundTargetPlayer = livingEntity instanceof Player p ? p : permPlayer;
 
         if (isNetworkFirst()) {
-            ItemStack extracted = extractFromRsNetwork(level, matcher, actionPlayer);
+            ItemStack extracted = extractFromRsNetwork(level, matcher, permPlayer, isPlacedBlock);
             if (!extracted.isEmpty()) {
-                if (startApplying(extracted, def, livingEntity, actionPlayer)) {
+                if (startApplying(extracted, def, livingEntity, permPlayer, isPlacedBlock)) {
                     return true;
                 } else {
-                    handleRemainingStack(level, extracted, refundTargetPlayer, actionPlayer);
+                    handleRemainingStack(level, extracted, refundTargetPlayer, permPlayer, isPlacedBlock);
                 }
             }
-            return consumeFromBackpack(livingEntity, def, matcher, level, refundTargetPlayer, actionPlayer);
+            return consumeFromBackpack(livingEntity, def, matcher, level, refundTargetPlayer, permPlayer, isPlacedBlock);
         } else {
-            if (consumeFromBackpack(livingEntity, def, matcher, level, refundTargetPlayer, actionPlayer)) {
+            if (consumeFromBackpack(livingEntity, def, matcher, level, refundTargetPlayer, permPlayer, isPlacedBlock)) {
                 return true;
             }
-            ItemStack extracted = extractFromRsNetwork(level, matcher, actionPlayer);
+            ItemStack extracted = extractFromRsNetwork(level, matcher, permPlayer, isPlacedBlock);
             if (!extracted.isEmpty()) {
-                if (startApplying(extracted, def, livingEntity, actionPlayer)) {
+                if (startApplying(extracted, def, livingEntity, permPlayer, isPlacedBlock)) {
                     return true;
                 } else {
-                    handleRemainingStack(level, extracted, refundTargetPlayer, actionPlayer);
+                    handleRemainingStack(level, extracted, refundTargetPlayer, permPlayer, isPlacedBlock);
                 }
             }
             return false;
@@ -219,17 +227,17 @@ public class DimensionalAlchemyUpgradeWrapper extends AlchemyUpgradeWrapper impl
     }
 
     private boolean consumeFromBackpack(LivingEntity livingEntity, AlchemyItemDefinition def, Predicate<ItemStack> matcher,
-                                        Level level, @Nullable Player refundTargetPlayer, @Nullable Player actionPlayer) {
+                                        Level level, @Nullable Player refundTargetPlayer, @Nullable Player permPlayer, boolean isPlacedBlock) {
         ITrackedContentsItemHandler inv = storageWrapper.getInventoryForUpgradeProcessing();
         for (int slot = 0; slot < inv.getSlots(); slot++) {
             ItemStack stack = inv.getStackInSlot(slot);
             if (!stack.isEmpty() && matcher.test(stack)) {
                 ItemStack extracted = inv.extractItem(slot, 1, false);
                 if (!extracted.isEmpty()) {
-                    if (startApplying(extracted, def, livingEntity, actionPlayer)) {
+                    if (startApplying(extracted, def, livingEntity, permPlayer, isPlacedBlock)) {
                         return true;
                     } else {
-                        handleRemainingStack(level, extracted, refundTargetPlayer, actionPlayer);
+                        handleRemainingStack(level, extracted, refundTargetPlayer, permPlayer, isPlacedBlock);
                     }
                 }
             }
@@ -237,7 +245,8 @@ public class DimensionalAlchemyUpgradeWrapper extends AlchemyUpgradeWrapper impl
         return false;
     }
 
-    private boolean startApplying(ItemStack stack, AlchemyItemDefinition def, LivingEntity livingEntity, @Nullable Player actionPlayer) {
+    private boolean startApplying(ItemStack stack, AlchemyItemDefinition def, LivingEntity livingEntity,
+                                  @Nullable Player permPlayer, boolean isPlacedBlock) {
         int duration = def.startUsing().applyAsInt(stack, livingEntity);
         if (duration > 0) {
             remainingApplyTime = duration;
@@ -245,20 +254,21 @@ public class DimensionalAlchemyUpgradeWrapper extends AlchemyUpgradeWrapper impl
             stackBeingApplied = stack.copyWithCount(1);
             defBeingApplied = def;
             applyingToEntity = livingEntity;
-            actionPlayerBeingApplied = actionPlayer;
+            actionPlayerBeingApplied = permPlayer;
+            applyingAsPlacedBlock = isPlacedBlock;
             return true;
         }
         return false;
     }
 
-    private ItemStack extractFromRsNetwork(Level level, Predicate<ItemStack> matcher, @Nullable Player actionPlayer) {
-        Network network = RSBridge.getNetwork(level, getUpgradeStack(), actionPlayer, this.currentBlockPos, BuiltinPermission.EXTRACT);
+    private ItemStack extractFromRsNetwork(Level level, Predicate<ItemStack> matcher, @Nullable Player permPlayer, boolean isPlacedBlock) {
+        Network network = RSBridge.getNetwork(level, getUpgradeStack(), permPlayer, this.currentBlockPos, BuiltinPermission.EXTRACT, storageWrapper, isPlacedBlock);
         if (network == null) return ItemStack.EMPTY;
 
         StorageNetworkComponent storage = network.getComponent(StorageNetworkComponent.class);
         if (storage == null) return ItemStack.EMPTY;
 
-        Actor actor = RSBridge.getActor(actionPlayer);
+        Actor actor = RSBridge.getActor(isPlacedBlock ? null : permPlayer);
         ItemResource matchedResource = null;
 
         for (ResourceAmount ra : new ArrayList<>(storage.getAll())) {

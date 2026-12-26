@@ -32,6 +32,7 @@ import com.refinedmods.refinedstorage.common.support.resource.FluidResource;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.network.chat.Component;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.entity.Entity;
@@ -49,7 +50,10 @@ import net.neoforged.neoforge.fluids.FluidType;
 import net.neoforged.neoforge.fluids.FluidUtil;
 import net.neoforged.neoforge.fluids.capability.IFluidHandler;
 import net.neoforged.neoforge.fluids.capability.wrappers.BucketPickupHandlerWrapper;
+import net.p3pp3rf1y.sophisticatedcore.api.IStorageFluidHandler;
 import net.p3pp3rf1y.sophisticatedcore.api.IStorageWrapper;
+import net.p3pp3rf1y.sophisticatedcore.init.ModCoreDataComponents;
+import net.p3pp3rf1y.sophisticatedcore.linkedstorage.LinkedStorageEndpointData;
 import net.p3pp3rf1y.sophisticatedcore.upgrades.pump.PumpUpgradeWrapper;
 import net.p3pp3rf1y.sophisticatedcore.util.CapabilityHelper;
 import net.p3pp3rf1y.sophisticatedcore.util.CoreFakePlayer;
@@ -97,9 +101,199 @@ public class DimensionalPumpUpgradeWrapper extends PumpUpgradeWrapper implements
         return new FluidStack(BuiltInRegistries.FLUID.wrapAsHolder(resource.fluid()), safeAmount, resource.components());
     }
 
+    // =========================================================================
+    // 一鍵 背包儲罐 ⇄ RS 網路 傳輸
+    // =========================================================================
+
+    public void performQuickTankDepositToRs(Player messageTarget, Level safeLevel) {
+        if (RSBridge.getCoordinate(getUpgradeStack()) == null) {
+            messageTarget.displayClientMessage(Component.translatable("misc.mobackup.network_card.not_found"), true);
+            return;
+        }
+
+        IStorageFluidHandler backpackTank = storageWrapper.getFluidHandler().orElse(null);
+        if (backpackTank == null) {
+            messageTarget.displayClientMessage(Component.translatable("gui.mobackup.status.nothing_fluid_to_deposit"), true);
+            return;
+        }
+
+        Network linkedNetwork = RSBridge.getNetwork(safeLevel, getUpgradeStack(), messageTarget, messageTarget.blockPosition(), BuiltinPermission.INSERT, storageWrapper);
+        if (linkedNetwork == null) {
+            messageTarget.displayClientMessage(Component.translatable("misc.mobackup.no_permission.insert"), true);
+            return;
+        }
+
+        StorageNetworkComponent storage = linkedNetwork.getComponent(StorageNetworkComponent.class);
+        if (storage == null) {
+            messageTarget.displayClientMessage(Component.translatable("gui.mobackup.status.nothing_fluid_to_deposit"), true);
+            return;
+        }
+
+        Actor actor = RSBridge.getActor(messageTarget);
+        long totalMoved = 0;
+
+        for (int tank = 0; tank < backpackTank.getTanks(); tank++) {
+            while (true) {
+                FluidStack fluidInTank = backpackTank.getFluidInTank(tank);
+                if (fluidInTank.isEmpty() || !getFluidFilterLogic().fluidMatches(fluidInTank)) {
+                    break;
+                }
+
+                int beforeAmount = fluidInTank.getAmount();
+                FluidStack simDrained = backpackTank.drain(fluidInTank.copy(), IFluidHandler.FluidAction.SIMULATE, true);
+                if (simDrained.isEmpty()) {
+                    break;
+                }
+
+                FluidResource resource = toResource(simDrained);
+                long simInserted = storage.insert(resource, simDrained.getAmount(), Action.SIMULATE, actor);
+                if (simInserted <= 0) {
+                    break;
+                }
+
+                int safeAmount = (int) Math.min(simDrained.getAmount(), simInserted);
+                FluidStack realDrained = backpackTank.drain(simDrained.copyWithAmount(safeAmount), IFluidHandler.FluidAction.EXECUTE, true);
+                if (realDrained.isEmpty()) {
+                    break;
+                }
+
+                long actuallyInserted = storage.insert(resource, realDrained.getAmount(), Action.EXECUTE, actor);
+                if (actuallyInserted < realDrained.getAmount()) {
+                    int leftover = realDrained.getAmount() - (int) actuallyInserted;
+                    backpackTank.fill(realDrained.copyWithAmount(leftover), IFluidHandler.FluidAction.EXECUTE, true);
+                }
+
+                totalMoved += actuallyInserted;
+
+                FluidStack afterFluid = backpackTank.getFluidInTank(tank);
+                if (actuallyInserted < realDrained.getAmount() || simInserted < simDrained.getAmount()
+                        || (!afterFluid.isEmpty() && afterFluid.getAmount() >= beforeAmount)) {
+                    break;
+                }
+            }
+        }
+
+        if (totalMoved > 0) {
+            messageTarget.displayClientMessage(Component.translatable("gui.mobackup.status.fluid_deposited", totalMoved), true);
+        } else {
+            messageTarget.displayClientMessage(Component.translatable("gui.mobackup.status.nothing_fluid_to_deposit"), true);
+        }
+    }
+
+    public void performQuickTankRestockFromRs(Player messageTarget, Level safeLevel) {
+        if (RSBridge.getCoordinate(getUpgradeStack()) == null) {
+            messageTarget.displayClientMessage(Component.translatable("misc.mobackup.network_card.not_found"), true);
+            return;
+        }
+
+        IStorageFluidHandler backpackTank = storageWrapper.getFluidHandler().orElse(null);
+        if (backpackTank == null) {
+            messageTarget.displayClientMessage(Component.translatable("gui.mobackup.status.nothing_fluid_to_restock"), true);
+            return;
+        }
+
+        Network linkedNetwork = RSBridge.getNetwork(safeLevel, getUpgradeStack(), messageTarget, messageTarget.blockPosition(), BuiltinPermission.EXTRACT, storageWrapper);
+        if (linkedNetwork == null) {
+            messageTarget.displayClientMessage(Component.translatable("misc.mobackup.no_permission.extract"), true);
+            return;
+        }
+
+        StorageNetworkComponent storage = linkedNetwork.getComponent(StorageNetworkComponent.class);
+        if (storage == null) {
+            messageTarget.displayClientMessage(Component.translatable("gui.mobackup.status.nothing_fluid_to_restock"), true);
+            return;
+        }
+
+        Actor actor = RSBridge.getActor(messageTarget);
+        long totalMoved = 0;
+
+        if (isFluidFilterEmpty()) {
+            // 空濾網防呆：僅補滿儲罐中已存在的同種流體，不對空儲罐隨機灌入流體
+            for (int tank = 0; tank < backpackTank.getTanks(); tank++) {
+                FluidStack existing = backpackTank.getFluidInTank(tank);
+                if (existing.isEmpty()) {
+                    continue;
+                }
+                FluidResource resource = toResource(existing);
+                FluidStack sample = existing.copyWithAmount(1);
+                int remainingSpace = backpackTank.getTankCapacity(tank) - existing.getAmount();
+
+                while (remainingSpace > 0) {
+                    int moved = pullFluidFromRsToTank(storage, actor, backpackTank, resource, sample, remainingSpace);
+                    if (moved <= 0) {
+                        break;
+                    }
+                    totalMoved += moved;
+                    remainingSpace -= moved;
+                }
+            }
+        } else {
+            for (ResourceAmount ra : new ArrayList<>(storage.getAll())) {
+                if (ra.amount() <= 0 || !(ra.resource() instanceof FluidResource fr)) {
+                    continue;
+                }
+                FluidStack sample = toFluidStack(fr, 1);
+                if (sample.isEmpty() || !getFluidFilterLogic().fluidMatches(sample)) {
+                    continue;
+                }
+
+                long remainingInRs = ra.amount();
+                while (remainingInRs > 0) {
+                    int want = (int) Math.min(Integer.MAX_VALUE, remainingInRs);
+                    int moved = pullFluidFromRsToTank(storage, actor, backpackTank, fr, sample, want);
+                    if (moved <= 0) {
+                        break;
+                    }
+                    totalMoved += moved;
+                    remainingInRs -= moved;
+                }
+            }
+        }
+
+        if (totalMoved > 0) {
+            messageTarget.displayClientMessage(Component.translatable("gui.mobackup.status.fluid_restocked", totalMoved), true);
+        } else {
+            messageTarget.displayClientMessage(Component.translatable("gui.mobackup.status.nothing_fluid_to_restock"), true);
+        }
+    }
+
+    private int pullFluidFromRsToTank(StorageNetworkComponent storage, Actor actor, IStorageFluidHandler backpackTank,
+                                      FluidResource resource, FluidStack sample, int maxAmount) {
+        if (maxAmount <= 0) {
+            return 0;
+        }
+        int simAccepted = backpackTank.fill(sample.copyWithAmount(maxAmount), IFluidHandler.FluidAction.SIMULATE, true);
+        if (simAccepted <= 0) {
+            return 0;
+        }
+        long simExtracted = storage.extract(resource, simAccepted, Action.SIMULATE, actor);
+        if (simExtracted <= 0) {
+            return 0;
+        }
+        long realExtracted = storage.extract(resource, (int) simExtracted, Action.EXECUTE, actor);
+        if (realExtracted <= 0) {
+            return 0;
+        }
+        int actuallyFilled = backpackTank.fill(sample.copyWithAmount((int) realExtracted), IFluidHandler.FluidAction.EXECUTE, true);
+        if (actuallyFilled < realExtracted) {
+            storage.insert(resource, realExtracted - actuallyFilled, Action.EXECUTE, actor);
+        }
+        return actuallyFilled;
+    }
+
+    private boolean isFluidFilterEmpty() {
+        int slots = getFluidFilterLogic().getNumberOfFluidFilters();
+        for (int i = 0; i < slots; i++) {
+            if (!getFluidFilterLogic().getFluid(i).isEmpty()) {
+                return false;
+            }
+        }
+        return true;
+    }
+
     @Override
     public void tick(@Nullable Entity entity, Level level, BlockPos pos) {
-        if (isInCooldown(level)) {
+        if (level.isClientSide() || isInCooldown(level)) {
             return;
         }
 
@@ -114,18 +308,20 @@ public class DimensionalPumpUpgradeWrapper extends PumpUpgradeWrapper implements
             return;
         }
 
-        DimensionalFluidHandler fluidHandler = new DimensionalFluidHandler(level, backpackTank, player, isNetworkFirst());
-        setCooldown(level, tickInternal(fluidHandler, entity, level, pos));
+        boolean isPlacedBlock = !(entity instanceof Player);
+        DimensionalFluidHandler fluidHandler = new DimensionalFluidHandler(level, backpackTank, player, isPlacedBlock, isNetworkFirst());
+        setCooldown(level, tickInternal(fluidHandler, backpackTank, entity, level, pos));
     }
 
-    private int tickInternal(DimensionalFluidHandler fluidHandler, @Nullable Entity entity, Level level, BlockPos pos) {
+    private int tickInternal(DimensionalFluidHandler fluidHandler, @Nullable IFluidHandler backpackTank,
+                             @Nullable Entity entity, Level level, BlockPos pos) {
         if (shouldInteractWithHand()) {
             if (entity instanceof Player player) {
                 if (handleFluidContainerInHands(player, fluidHandler)) {
                     lastHandActionTime = level.getGameTime();
                     return HAND_INTERACTION_COOLDOWN_TIME;
                 }
-            } else if (handleFluidContainersInHandsOfNearbyPlayers(level, pos, fluidHandler)) {
+            } else if (handleFluidContainersInHandsOfNearbyPlayers(level, pos, backpackTank)) {
                 lastHandActionTime = level.getGameTime();
                 return HAND_INTERACTION_COOLDOWN_TIME;
             }
@@ -145,14 +341,19 @@ public class DimensionalPumpUpgradeWrapper extends PumpUpgradeWrapper implements
             }
         }
         if (shouldInteractWithFluidHandlers()) {
-            return interactWithAttachedFluidHandlers(level, pos, fluidHandler);
+            return interactWithAttachedFluidHandlers(level, pos, fluidHandler, entity instanceof Player player ? player : null);
         }
         return Optional.empty();
     }
 
-    private Optional<Integer> interactWithAttachedFluidHandlers(Level level, BlockPos pos, IFluidHandler fluidHandler) {
+    private Optional<Integer> interactWithAttachedFluidHandlers(Level level, BlockPos pos, IFluidHandler fluidHandler, @Nullable Player player) {
         for (Direction dir : Direction.values()) {
-            boolean successful = WorldHelper.getBlockEntity(level, pos.offset(dir.getNormal()))
+            BlockPos offsetPos = pos.offset(dir.getNormal());
+            if (player != null && !WorldHelper.playerMayInteract(player, level, offsetPos)) {
+                continue;
+            }
+
+            boolean successful = WorldHelper.getBlockEntity(level, offsetPos)
                     .map(be -> CapabilityHelper.<Boolean>getFromFluidHandler(be, dir.getOpposite(), targetHandler -> {
                         if (isInput()) {
                             return fillFromFluidHandlerWithPriority(targetHandler, fluidHandler, getMaxInOut());
@@ -208,8 +409,8 @@ public class DimensionalPumpUpgradeWrapper extends PumpUpgradeWrapper implements
     }
 
     private int getMaxInOut() {
-        return Math.max(FluidType.BUCKET_VOLUME,
-                upgradeItem.getPumpUpgradeConfig().maxInputOutput.get() * storageWrapper.getNumberOfSlotRows() * getAdjustedStackMultiplier(storageWrapper));
+        return Math.max(FluidType.BUCKET_VOLUME, (int) Math.min(Integer.MAX_VALUE,
+                (long) upgradeItem.getPumpUpgradeConfig().maxInputOutput.get() * storageWrapper.getFluidTransferScale() * getAdjustedStackMultiplier(storageWrapper)));
     }
 
     private Optional<Integer> interactWithWorld(Level level, BlockPos pos, IFluidHandler fluidHandler, @Nullable Entity entity) {
@@ -313,11 +514,13 @@ public class DimensionalPumpUpgradeWrapper extends PumpUpgradeWrapper implements
         return false;
     }
 
-    private boolean handleFluidContainersInHandsOfNearbyPlayers(Level level, BlockPos pos, IFluidHandler fluidHandler) {
+    private boolean handleFluidContainersInHandsOfNearbyPlayers(Level level, BlockPos pos, @Nullable IFluidHandler backpackTank) {
         AABB searchBox = new AABB(pos).inflate(PLAYER_SEARCH_RANGE);
         for (Player player : level.players()) {
             if (searchBox.contains(player.getX(), player.getY(), player.getZ())) {
-                if (handleFluidContainerInHands(player, fluidHandler)) {
+                // 放置背包對附近玩家手持容器互動時，須同時通過無玩家與該目標玩家的 RS 權限檢查
+                DimensionalFluidHandler perPlayerHandler = new DimensionalFluidHandler(level, backpackTank, player, true, isNetworkFirst());
+                if (handleFluidContainerInHands(player, perPlayerHandler)) {
                     return true;
                 }
             }
@@ -333,6 +536,10 @@ public class DimensionalPumpUpgradeWrapper extends PumpUpgradeWrapper implements
     private boolean handleFluidContainerInHand(IFluidHandler fluidHandler, Player player, InteractionHand hand) {
         ItemStack itemInHand = player.getItemInHand(hand);
         if (itemInHand.getCount() != 1 || itemInHand == storageWrapper.getWrappedStorageStack()) {
+            return false;
+        }
+        LinkedStorageEndpointData endpoint = itemInHand.get(ModCoreDataComponents.LINKED_STORAGE_ENDPOINT);
+        if (endpoint != null && storageWrapper.getContentsUuid().filter(endpoint.groupId()::equals).isPresent()) {
             return false;
         }
         return CapabilityHelper.getFromFluidHandler(itemInHand, itemFluidHandler -> {
@@ -379,14 +586,17 @@ public class DimensionalPumpUpgradeWrapper extends PumpUpgradeWrapper implements
         private final Level level;
         private final @Nullable IFluidHandler backpackTank;
         private final @Nullable Player player;
+        private final boolean isPlacedBlock;
         private final boolean networkFirst;
 
         private List<FluidStack> cachedFluids = null;
 
-        public DimensionalFluidHandler(Level level, @Nullable IFluidHandler backpackTank, @Nullable Player player, boolean networkFirst) {
+        public DimensionalFluidHandler(Level level, @Nullable IFluidHandler backpackTank, @Nullable Player player,
+                                       boolean isPlacedBlock, boolean networkFirst) {
             this.level = level;
             this.backpackTank = backpackTank;
             this.player = player;
+            this.isPlacedBlock = isPlacedBlock;
             this.networkFirst = networkFirst;
         }
 
@@ -421,7 +631,7 @@ public class DimensionalPumpUpgradeWrapper extends PumpUpgradeWrapper implements
         }
 
         private void collectRsFluids(Map<FluidResource, Long> map) {
-            Network network = RSBridge.getNetwork(level, getUpgradeStack(), player, currentBlockPos, BuiltinPermission.EXTRACT);
+            Network network = RSBridge.getNetwork(level, getUpgradeStack(), player, currentBlockPos, BuiltinPermission.EXTRACT, storageWrapper, isPlacedBlock);
             if (network == null) return;
 
             StorageNetworkComponent storage = network.getComponent(StorageNetworkComponent.class);
@@ -514,7 +724,7 @@ public class DimensionalPumpUpgradeWrapper extends PumpUpgradeWrapper implements
 
         private int fillRs(FluidStack stack, FluidAction action) {
             if (stack.isEmpty()) return 0;
-            Network network = RSBridge.getNetwork(level, getUpgradeStack(), player, currentBlockPos, BuiltinPermission.INSERT);
+            Network network = RSBridge.getNetwork(level, getUpgradeStack(), player, currentBlockPos, BuiltinPermission.INSERT, storageWrapper, isPlacedBlock);
             if (network == null) return 0;
 
             StorageNetworkComponent storage = network.getComponent(StorageNetworkComponent.class);
@@ -522,7 +732,7 @@ public class DimensionalPumpUpgradeWrapper extends PumpUpgradeWrapper implements
 
             FluidResource resource = toResource(stack);
             Action rsAction = action.execute() ? Action.EXECUTE : Action.SIMULATE;
-            Actor actor = RSBridge.getActor(player);
+            Actor actor = RSBridge.getActor(isPlacedBlock ? null : player);
             return (int) storage.insert(resource, stack.getAmount(), rsAction, actor);
         }
 
@@ -579,7 +789,7 @@ public class DimensionalPumpUpgradeWrapper extends PumpUpgradeWrapper implements
 
         private FluidStack drainRs(FluidStack resource, FluidAction action) {
             if (resource.isEmpty()) return FluidStack.EMPTY;
-            Network network = RSBridge.getNetwork(level, getUpgradeStack(), player, currentBlockPos, BuiltinPermission.EXTRACT);
+            Network network = RSBridge.getNetwork(level, getUpgradeStack(), player, currentBlockPos, BuiltinPermission.EXTRACT, storageWrapper, isPlacedBlock);
             if (network == null) return FluidStack.EMPTY;
 
             StorageNetworkComponent storage = network.getComponent(StorageNetworkComponent.class);
@@ -587,7 +797,7 @@ public class DimensionalPumpUpgradeWrapper extends PumpUpgradeWrapper implements
 
             FluidResource res = toResource(resource);
             Action rsAction = action.execute() ? Action.EXECUTE : Action.SIMULATE;
-            Actor actor = RSBridge.getActor(player);
+            Actor actor = RSBridge.getActor(isPlacedBlock ? null : player);
             long extracted = storage.extract(res, resource.getAmount(), rsAction, actor);
             return extracted > 0 ? resource.copyWithAmount((int) extracted) : FluidStack.EMPTY;
         }

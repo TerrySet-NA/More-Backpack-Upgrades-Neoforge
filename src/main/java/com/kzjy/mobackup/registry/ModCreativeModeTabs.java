@@ -1,3 +1,11 @@
+/*
+ * Copyright (C) 2026 TerrySet
+ * This library is free software; you can redistribute it and/or
+ * modify it under the terms of the GNU Lesser General Public
+ * License as published by the Free Software Foundation; either
+ * version 2.1 of the License, or (at your option) any later version.
+ */
+
 package com.kzjy.mobackup.registry;
 
 import com.kzjy.mobackup.MoBackup;
@@ -30,13 +38,13 @@ public class ModCreativeModeTabs {
                         output.accept(ModItems.NETWORK_REFILL_UPGRADE.get());
                         output.accept(ModItems.NETWORK_RESTOCK_UPGRADE.get());
                         output.accept(ModItems.NETWORK_PUMP_UPGRADE.get());
+                        output.accept(ModItems.NETWORK_XP_PUMP_UPGRADE.get());
                         output.accept(ModItems.NETWORK_ALCHEMY_UPGRADE.get());
-                        
-                        output.accept(ModItems.ADVANCED_UPGRADE.get());
-                        output.accept(ModItems.NETWORK_UPGRADE.get());
+
+                        output.accept(ModItems.NETWORK_BATTERY_UPGRADE.get());
 
                         if (ModList.get().isLoaded("tacz")) {
-                            output.accept(ModItems.ADVANCED_AMMO_UPGRADE.get());
+                            output.accept(ModItems.AMMO_UPGRADE.get());
                             output.accept(ModItems.NETWORK_AMMO_UPGRADE.get());
                         }
                     })

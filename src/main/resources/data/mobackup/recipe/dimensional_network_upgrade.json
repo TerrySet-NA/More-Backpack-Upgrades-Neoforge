@@ -13,7 +13,7 @@
       "item": "minecraft:nether_star"
     },
     "P": {
-      "item": "mobackup:network_upgrade"
+      "item": "refinedstorage:controller"
     },
     "N": {
       "tag": "c:ingots/netherite"

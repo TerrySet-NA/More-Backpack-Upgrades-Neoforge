@@ -1,8 +1,14 @@
 {
+  "neoforge:conditions": [
+    {
+      "type": "neoforge:mod_loaded",
+      "modid": "tacz"
+    }
+  ],
   "type": "minecraft:smithing_transform",
   "template": [],
   "base": {
-    "item": "mobackup:advanced_ammo_upgrade"
+    "item": "mobackup:ammo_upgrade"
   },
   "addition": {
     "item": "refinedstorage:controller"

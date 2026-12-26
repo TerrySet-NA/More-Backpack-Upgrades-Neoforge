@@ -1,0 +1,14 @@
+{
+  "type": "minecraft:smithing_transform",
+  "template": [],
+  "base": {
+    "item": "sophisticatedbackpacks:xp_pump_upgrade"
+  },
+  "addition": {
+    "item": "refinedstorage:controller"
+  },
+  "result": {
+    "count": 1,
+    "id": "mobackup:network_xp_pump_upgrade"
+  }
+}

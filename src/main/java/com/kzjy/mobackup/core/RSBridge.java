@@ -1,3 +1,11 @@
+/*
+ * Copyright (C) 2026 TerrySet
+ * This library is free software; you can redistribute it and/or
+ * modify it under the terms of the GNU Lesser General Public
+ * License as published by the Free Software Foundation; either
+ * version 2.1 of the License, or (at your option) any later version.
+ */
+
 package com.kzjy.mobackup.core;
 
 import java.util.Map;
@@ -5,7 +13,6 @@ import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 import javax.annotation.Nullable;
 
-import com.kzjy.mobackup.item.IRSLinkedItem;
 import com.kzjy.mobackup.registry.ModDataComponents;
 import com.refinedmods.refinedstorage.api.network.Network;
 import com.refinedmods.refinedstorage.api.network.energy.EnergyNetworkComponent;
@@ -34,16 +41,21 @@ import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.phys.Vec3;
+import net.p3pp3rf1y.sophisticatedcore.api.IStorageWrapper;
 
 public class RSBridge {
 
     private static final int NETWORK_CACHE_TICKS = 20;
 
-    private record NetworkCacheKey(ResourceKey<Level> dim, BlockPos pos, @Nullable UUID playerUuid, @Nullable Permission perm) {}
+    private record NetworkCacheKey(ResourceKey<Level> dim, BlockPos pos, @Nullable UUID playerUuid, @Nullable Permission perm, boolean placedBlock) {}
     private record CachedNetworkEntry(@Nullable Network network, long timestamp) {}
     private static final Map<NetworkCacheKey, CachedNetworkEntry> CACHE_POOL = new ConcurrentHashMap<>();
 
     private static final SecurityActor EMPTY_ACTOR = new SecurityActor() {};
+
+    public static void clearCache() {
+        CACHE_POOL.clear();
+    }
 
     public static void saveCoordinate(ItemStack stack, Level level, BlockPos pos) {
         stack.set(ModDataComponents.DESTINATION.get(), GlobalPos.of(level.dimension(), pos));
@@ -61,48 +73,24 @@ public class RSBridge {
     }
 
     @Nullable
-    public static ResourceKey<Level> getDimension(ItemStack stack) {
-        GlobalPos target = getBoundTarget(stack);
-        return target != null ? target.dimension() : null;
-    }
-
-    public static boolean isDimensional(ItemStack stack) {
-        if (stack.has(ModDataComponents.IS_DIMENSIONAL.get())) {
-            return Boolean.TRUE.equals(stack.get(ModDataComponents.IS_DIMENSIONAL.get()));
-        }
-        if (stack.getItem() instanceof IRSLinkedItem linked) {
-            return linked.isDimensional();
-        }
-        return false;
-    }
-
-    @Nullable
-    public static Network getNetwork(Level level, ItemStack stack) {
-        return getNetwork(level, stack, null, (BlockPos) null, null);
-    }
-
-    @Nullable
-    public static Network getNetwork(Level level, ItemStack stack, BlockPos currentBlockPos) {
-        return getNetwork(level, stack, null, currentBlockPos, null);
-    }
-
-    @Nullable
-    public static Network getNetwork(Level level, ItemStack stack, @Nullable Player player) {
-        return getNetwork(level, stack, player, (BlockPos) null, null);
-    }
-
-    @Nullable
     public static Network getNetwork(Level level, ItemStack stack, @Nullable Player player, @Nullable Permission requiredPerm) {
-        return getNetwork(level, stack, player, (BlockPos) null, requiredPerm);
-    }
-
-    @Nullable
-    public static Network getNetwork(Level level, ItemStack stack, BlockPos currentBlockPos, @Nullable Permission requiredPerm) {
-        return getNetwork(level, stack, null, currentBlockPos, requiredPerm);
+        return getNetwork(level, stack, player, null, requiredPerm, null);
     }
 
     @Nullable
     public static Network getNetwork(Level level, ItemStack stack, @Nullable Player player, @Nullable BlockPos currentBlockPos, @Nullable Permission requiredPerm) {
+        return getNetwork(level, stack, player, currentBlockPos, requiredPerm, null);
+    }
+
+    @Nullable
+    public static Network getNetwork(Level level, ItemStack stack, @Nullable Player player, @Nullable BlockPos currentBlockPos,
+                                     @Nullable Permission requiredPerm, @Nullable IStorageWrapper storageWrapper) {
+        return getNetwork(level, stack, player, currentBlockPos, requiredPerm, storageWrapper, false);
+    }
+
+    @Nullable
+    public static Network getNetwork(Level level, ItemStack stack, @Nullable Player player, @Nullable BlockPos currentBlockPos,
+                                     @Nullable Permission requiredPerm, @Nullable IStorageWrapper storageWrapper, boolean isPlacedBlock) {
         if (level.isClientSide() || stack.isEmpty()) return null;
 
         GlobalPos target = getBoundTarget(stack);
@@ -111,25 +99,30 @@ public class RSBridge {
         BlockPos targetPos = target.pos();
         ResourceKey<Level> targetDim = target.dimension();
 
-        Player effectivePlayer = player != null ? player : PickupContext.current();
-        boolean dimensional = isDimensional(stack)
-                || DimensionalNetworkHelper.hasActiveDimensionalNetwork(effectivePlayer);
+        Player effectivePlayer = isPlacedBlock ? player : (player != null ? player : PickupContext.current());
+        boolean dimensional = isPlacedBlock
+                ? DimensionalNetworkHelper.hasActiveDimensionalNetwork(storageWrapper)
+                : (DimensionalNetworkHelper.hasActiveDimensionalNetwork(effectivePlayer)
+                        || DimensionalNetworkHelper.hasActiveDimensionalNetwork(storageWrapper));
 
         long gameTime = level.getGameTime();
         UUID playerUuid = effectivePlayer != null ? effectivePlayer.getUUID() : null;
-        NetworkCacheKey cacheKey = new NetworkCacheKey(targetDim, targetPos, playerUuid, requiredPerm);
+        NetworkCacheKey cacheKey = new NetworkCacheKey(targetDim, targetPos, playerUuid, requiredPerm, isPlacedBlock);
 
         CachedNetworkEntry entry = CACHE_POOL.get(cacheKey);
         Network resolvedNetwork;
-        if (entry != null && gameTime >= entry.timestamp() && (gameTime - entry.timestamp() < NETWORK_CACHE_TICKS)) {
+        if (entry != null && gameTime >= entry.timestamp() && (gameTime - entry.timestamp() < NETWORK_CACHE_TICKS)
+                && isNetworkPowered(entry.network())) {
             resolvedNetwork = entry.network();
         } else {
-            resolvedNetwork = resolveAndValidateNetwork(level, targetDim, targetPos, effectivePlayer, requiredPerm);
+            resolvedNetwork = resolveAndValidateNetwork(level, targetDim, targetPos, effectivePlayer, requiredPerm, isPlacedBlock);
             if (resolvedNetwork != null) {
                 CACHE_POOL.put(cacheKey, new CachedNetworkEntry(resolvedNetwork, gameTime));
+            } else {
+                CACHE_POOL.remove(cacheKey);
             }
             if (CACHE_POOL.size() > 256) {
-                CACHE_POOL.entrySet().removeIf(e -> (gameTime - e.getValue().timestamp()) > 100);
+                CACHE_POOL.entrySet().removeIf(e -> gameTime < e.getValue().timestamp() || (gameTime - e.getValue().timestamp()) > 100);
             }
         }
 
@@ -138,9 +131,11 @@ public class RSBridge {
         }
 
         if (!dimensional) {
-            Vec3 posToCheck = effectivePlayer != null
-                    ? effectivePlayer.position()
-                    : (currentBlockPos != null ? Vec3.atCenterOf(currentBlockPos) : null);
+            Vec3 posToCheck = isPlacedBlock
+                    ? (currentBlockPos != null ? Vec3.atCenterOf(currentBlockPos) : null)
+                    : (effectivePlayer != null
+                            ? effectivePlayer.position()
+                            : (currentBlockPos != null ? Vec3.atCenterOf(currentBlockPos) : null));
 
             if (posToCheck == null || !isInWirelessRange(resolvedNetwork, level.dimension(), posToCheck)) {
                 return null;
@@ -151,7 +146,8 @@ public class RSBridge {
     }
 
     @Nullable
-    private static Network resolveAndValidateNetwork(Level level, ResourceKey<Level> dim, BlockPos pos, @Nullable Player player, @Nullable Permission requiredPerm) {
+    private static Network resolveAndValidateNetwork(Level level, ResourceKey<Level> dim, BlockPos pos,
+                                                     @Nullable Player player, @Nullable Permission requiredPerm, boolean isPlacedBlock) {
         if (level.getServer() == null) return null;
         ServerLevel targetLevel = level.getServer().getLevel(dim);
         if (targetLevel == null || !targetLevel.isLoaded(pos)) return null;
@@ -159,7 +155,12 @@ public class RSBridge {
         Network network = getRsNetworkAt(targetLevel, pos);
         if (network == null || !isNetworkPowered(network)) return null;
 
-        if (!hasPermission(network, player, requiredPerm)) return null;
+        if (isPlacedBlock) {
+            if (!hasUnmannedPermission(network, requiredPerm)) return null;
+            if (player != null && !hasPermission(network, player, requiredPerm)) return null;
+        } else {
+            if (!hasPermission(network, player, requiredPerm)) return null;
+        }
         return network;
     }
 
@@ -185,6 +186,14 @@ public class RSBridge {
         return graph.getContainers(NetworkItemPlayerValidator.class).stream().anyMatch(validator -> validator.isValid(coordinates));
     }
 
+    public static boolean hasUnmannedPermission(@Nullable Network network, @Nullable Permission permission) {
+        if (network == null) return false;
+        if (permission == null) return true;
+
+        SecurityNetworkComponent security = network.getComponent(SecurityNetworkComponent.class);
+        return security == null || security.isAllowed(permission, EMPTY_ACTOR);
+    }
+
     public static boolean hasPermission(@Nullable Network network, @Nullable Player player, @Nullable Permission permission) {
         if (network == null) return false;
         if (permission == null) return true;
@@ -193,20 +202,11 @@ public class RSBridge {
             return SecurityHelper.isAllowed(serverPlayer, permission, network);
         }
 
-        SecurityNetworkComponent security = network.getComponent(SecurityNetworkComponent.class);
-        if (security != null) {
-            return security.isAllowed(permission, EMPTY_ACTOR);
-        }
-
-        return true;
+        return hasUnmannedPermission(network, permission);
     }
 
     public static boolean canInsert(@Nullable Network network, @Nullable Player player) {
         return hasPermission(network, player, BuiltinPermission.INSERT);
-    }
-
-    public static boolean canExtract(@Nullable Network network, @Nullable Player player) {
-        return hasPermission(network, player, BuiltinPermission.EXTRACT);
     }
 
     @Nullable

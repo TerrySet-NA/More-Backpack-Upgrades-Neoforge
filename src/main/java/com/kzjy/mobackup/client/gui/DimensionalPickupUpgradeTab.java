@@ -8,7 +8,6 @@
 
 package com.kzjy.mobackup.client.gui;
 
-import com.kzjy.mobackup.core.RSBridge;
 import net.minecraft.network.chat.Component;
 import net.p3pp3rf1y.sophisticatedbackpacks.Config;
 import net.p3pp3rf1y.sophisticatedbackpacks.client.gui.SBPButtonDefinitions;
@@ -23,8 +22,8 @@ public class DimensionalPickupUpgradeTab extends PickupUpgradeTab {
 
     public DimensionalPickupUpgradeTab(ContentsFilteredUpgradeContainer<PickupUpgradeWrapper> upgradeContainer, Position position, StorageScreenBase<?> screen) {
         super(upgradeContainer, position, screen,
-                Component.translatable("gui.mobackup.upgrade." + (RSBridge.isDimensional(upgradeContainer.getUpgradeStack()) ? "dimensional_pickup" : "network_pickup")),
-                Component.translatable("gui.mobackup.upgrade." + (RSBridge.isDimensional(upgradeContainer.getUpgradeStack()) ? "dimensional_pickup.tooltip" : "network_pickup.tooltip")));
+                Component.translatable("gui.mobackup.upgrade.network_pickup"),
+                Component.translatable("gui.mobackup.upgrade.network_pickup.tooltip"));
 
         // 優先級切換按鈕 (x + 3, y + 24)
         addHideableChild(ModGuiControls.createPriorityButton(new Position(x + 3, y + 24), getContainer()));

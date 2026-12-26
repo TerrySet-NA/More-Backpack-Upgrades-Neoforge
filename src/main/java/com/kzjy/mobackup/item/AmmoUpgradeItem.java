@@ -1,8 +1,16 @@
+/*
+ * Copyright (C) 2026 TerrySet
+ * This library is free software; you can redistribute it and/or
+ * modify it under the terms of the GNU Lesser General Public
+ * License as published by the Free Software Foundation; either
+ * version 2.1 of the License, or (at your option) any later version.
+ */
+
 package com.kzjy.mobackup.item;
 
 import java.util.List;
 
-import com.kzjy.mobackup.wrapper.AdvancedAmmoUpgradeWrapper;
+import com.kzjy.mobackup.wrapper.AmmoUpgradeWrapper;
 
 import net.minecraft.ChatFormatting;
 import net.minecraft.network.chat.Component;
@@ -15,27 +23,23 @@ import net.p3pp3rf1y.sophisticatedcore.upgrades.UpgradeItemBase;
 import net.p3pp3rf1y.sophisticatedcore.upgrades.UpgradeType;
 
 @SuppressWarnings("null")
-public class AdvancedAmmoUpgradeItem extends UpgradeItemBase<AdvancedAmmoUpgradeWrapper> implements IMoBackupUpgrade {
+public class AmmoUpgradeItem extends UpgradeItemBase<AmmoUpgradeWrapper> implements IMoBackupUpgrade {
 
-    public static final UpgradeType<AdvancedAmmoUpgradeWrapper> TYPE =
-            new UpgradeType<>(AdvancedAmmoUpgradeWrapper::new);
+    public static final UpgradeType<AmmoUpgradeWrapper> TYPE =
+            new UpgradeType<>(AmmoUpgradeWrapper::new);
 
-    public AdvancedAmmoUpgradeItem() {
+    public AmmoUpgradeItem() {
         super(Config.SERVER.maxUpgradesPerStorage);
     }
 
     @Override
-    public UpgradeType<AdvancedAmmoUpgradeWrapper> getType() {
+    public UpgradeType<AmmoUpgradeWrapper> getType() {
         return TYPE;
     }
 
     @Override
     public List<UpgradeConflictDefinition> getUpgradeConflicts() {
-        return List.of(new UpgradeConflictDefinition(
-                item -> item instanceof AdvancedAmmoUpgradeItem,
-                0,
-                Component.translatable("gui.mobackup.status.ammo_only_one_allowed")
-        ));
+        return IMoBackupUpgrade.singleConflict(AmmoUpgradeItem.class, "ammo_only_one_allowed");
     }
 
     @Override
@@ -44,15 +48,5 @@ public class AdvancedAmmoUpgradeItem extends UpgradeItemBase<AdvancedAmmoUpgrade
         if (!ModList.get().isLoaded("tacz")) {
             tooltip.add(Component.translatable("misc.mobackup.tacz_required").withStyle(ChatFormatting.RED));
         }
-    }
-
-    @Override
-    public int getUpgradesPerStorage(String storageType) {
-        return Integer.MAX_VALUE;
-    }
-
-    @Override
-    public int getUpgradesInGroupPerStorage(String storageType) {
-        return Integer.MAX_VALUE;
     }
 }

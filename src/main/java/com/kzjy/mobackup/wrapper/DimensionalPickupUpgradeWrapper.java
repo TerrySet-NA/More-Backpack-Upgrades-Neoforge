@@ -9,7 +9,6 @@
 package com.kzjy.mobackup.wrapper;
 
 import java.util.function.Consumer;
-import javax.annotation.Nullable;
 
 import com.kzjy.mobackup.core.PickupContext;
 import com.kzjy.mobackup.core.RSBridge;
@@ -50,7 +49,7 @@ public class DimensionalPickupUpgradeWrapper extends PickupUpgradeWrapper implem
         var backpackInv = storageWrapper.getInventoryForUpgradeProcessing();
 
         if (isNetworkFirst()) {
-            Network network = RSBridge.getNetwork(world, getUpgradeStack(), playerCtx, BuiltinPermission.INSERT);
+            Network network = RSBridge.getNetwork(world, getUpgradeStack(), playerCtx, null, BuiltinPermission.INSERT, storageWrapper);
             if (network != null) {
                 stack = RSRoutingHelper.insertIntoRs(network, stack, simulate, playerCtx);
                 if (stack.isEmpty()) {
@@ -64,7 +63,7 @@ public class DimensionalPickupUpgradeWrapper extends PickupUpgradeWrapper implem
                 return ItemStack.EMPTY;
             }
 
-            Network network = RSBridge.getNetwork(world, getUpgradeStack(), playerCtx, BuiltinPermission.INSERT);
+            Network network = RSBridge.getNetwork(world, getUpgradeStack(), playerCtx, null, BuiltinPermission.INSERT, storageWrapper);
             if (network != null) {
                 stack = RSRoutingHelper.insertIntoRs(network, stack, simulate, playerCtx);
             }

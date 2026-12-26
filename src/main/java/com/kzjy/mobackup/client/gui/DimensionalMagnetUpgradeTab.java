@@ -8,7 +8,6 @@
 
 package com.kzjy.mobackup.client.gui;
 
-import com.kzjy.mobackup.core.RSBridge;
 import net.minecraft.network.chat.Component;
 import net.p3pp3rf1y.sophisticatedbackpacks.Config;
 import net.p3pp3rf1y.sophisticatedbackpacks.client.gui.SBPButtonDefinitions;
@@ -22,8 +21,8 @@ public class DimensionalMagnetUpgradeTab extends MagnetUpgradeTab {
 
     public DimensionalMagnetUpgradeTab(MagnetUpgradeContainer upgradeContainer, Position position, StorageScreenBase<?> screen) {
         super(upgradeContainer, position, screen,
-                Component.translatable("gui.mobackup.upgrade." + (RSBridge.isDimensional(upgradeContainer.getUpgradeStack()) ? "dimensional_magnet" : "network_magnet")),
-                Component.translatable("gui.mobackup.upgrade." + (RSBridge.isDimensional(upgradeContainer.getUpgradeStack()) ? "dimensional_magnet.tooltip" : "network_magnet.tooltip")));
+                Component.translatable("gui.mobackup.upgrade.network_magnet"),
+                Component.translatable("gui.mobackup.upgrade.network_magnet.tooltip"));
 
         // 1. 進階版過濾器控制項 (x + 3, y + 44)
         this.filterLogicControl = addHideableChild(new ContentsFilterControl.Advanced(

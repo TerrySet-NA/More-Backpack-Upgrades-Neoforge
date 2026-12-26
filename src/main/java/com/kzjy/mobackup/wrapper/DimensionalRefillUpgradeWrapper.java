@@ -65,22 +65,22 @@ public class DimensionalRefillUpgradeWrapper extends RefillUpgradeWrapper implem
         currentBlockPos = pos.immutable();
 
         if (entity instanceof Player carrierPlayer) {
-            refillItemForCustom(carrierPlayer, carrierPlayer);
+            refillItemForCustom(carrierPlayer, false);
         } else {
             level.getEntities(EntityType.PLAYER, new AABB(pos).inflate(REFILL_RANGE), p -> true)
-                    .forEach(nearbyPlayer -> refillItemForCustom(nearbyPlayer, null));
+                    .forEach(nearbyPlayer -> refillItemForCustom(nearbyPlayer, true));
         }
         setCooldown(level, COOLDOWN);
     }
 
-    private void refillItemForCustom(Player targetPlayer, @Nullable Player actionPlayer) {
+    private void refillItemForCustom(Player targetPlayer, boolean isPlacedBlock) {
         CapabilityHelper.runOnItemHandler(targetPlayer, playerInvHandler -> InventoryHelper.iterate(getFilterLogic().getFilterHandler(), (slot, filter) -> {
             if (filter.isEmpty()) return;
-            tryRefillFilterCustom(targetPlayer, actionPlayer, playerInvHandler, filter, getTargetSlots().getOrDefault(slot, TargetSlot.ANY));
+            tryRefillFilterCustom(targetPlayer, isPlacedBlock, playerInvHandler, filter, getTargetSlots().getOrDefault(slot, TargetSlot.ANY));
         }));
     }
 
-    private void tryRefillFilterCustom(Player targetPlayer, @Nullable Player actionPlayer, IItemHandler playerInvHandler, ItemStack filter, TargetSlot targetSlot) {
+    private void tryRefillFilterCustom(Player targetPlayer, boolean isPlacedBlock, IItemHandler playerInvHandler, ItemStack filter, TargetSlot targetSlot) {
         int missingCount = getMissingCountCustom(targetSlot, targetPlayer, playerInvHandler, filter);
         if (ItemStack.isSameItemSameComponents(targetPlayer.containerMenu.getCarried(), filter)) {
             missingCount -= Math.min(missingCount, targetPlayer.containerMenu.getCarried().getCount());
@@ -88,7 +88,7 @@ public class DimensionalRefillUpgradeWrapper extends RefillUpgradeWrapper implem
         if (missingCount <= 0) return;
 
         if (isNetworkFirst()) {
-            int filledFromRs = refillFromRs(targetPlayer, actionPlayer, playerInvHandler, filter, targetSlot, missingCount);
+            int filledFromRs = refillFromRs(targetPlayer, isPlacedBlock, playerInvHandler, filter, targetSlot, missingCount);
             missingCount -= filledFromRs;
 
             if (missingCount > 0) {
@@ -99,20 +99,20 @@ public class DimensionalRefillUpgradeWrapper extends RefillUpgradeWrapper implem
             missingCount -= filledFromBackpack;
 
             if (missingCount > 0) {
-                refillFromRs(targetPlayer, actionPlayer, playerInvHandler, filter, targetSlot, missingCount);
+                refillFromRs(targetPlayer, isPlacedBlock, playerInvHandler, filter, targetSlot, missingCount);
             }
         }
     }
 
-    private int refillFromRs(Player targetPlayer, @Nullable Player actionPlayer, IItemHandler playerInvHandler, ItemStack filter, TargetSlot targetSlot, int maxCount) {
-        Network network = RSBridge.getNetwork(targetPlayer.level(), getUpgradeStack(), actionPlayer, currentBlockPos, BuiltinPermission.EXTRACT);
+    private int refillFromRs(Player targetPlayer, boolean isPlacedBlock, IItemHandler playerInvHandler, ItemStack filter, TargetSlot targetSlot, int maxCount) {
+        Network network = RSBridge.getNetwork(targetPlayer.level(), getUpgradeStack(), targetPlayer, currentBlockPos, BuiltinPermission.EXTRACT, storageWrapper, isPlacedBlock);
         if (network == null) return 0;
 
         StorageNetworkComponent storage = network.getComponent(StorageNetworkComponent.class);
         if (storage == null) return 0;
 
         ItemResource resource = ItemResource.ofItemStack(filter);
-        Actor actor = RSBridge.getActor(actionPlayer);
+        Actor actor = RSBridge.getActor(isPlacedBlock ? null : targetPlayer);
 
         long simExtracted = storage.extract(resource, maxCount, Action.SIMULATE, actor);
         if (simExtracted <= 0) return 0;
@@ -178,7 +178,7 @@ public class DimensionalRefillUpgradeWrapper extends RefillUpgradeWrapper implem
     }
 
     private boolean pickBlockFromRs(Player player, ItemStack filter) {
-        Network network = RSBridge.getNetwork(player.level(), getUpgradeStack(), player, currentBlockPos, BuiltinPermission.EXTRACT);
+        Network network = RSBridge.getNetwork(player.level(), getUpgradeStack(), player, currentBlockPos, BuiltinPermission.EXTRACT, storageWrapper);
         if (network == null) return false;
 
         StorageNetworkComponent storage = network.getComponent(StorageNetworkComponent.class);
@@ -194,57 +194,87 @@ public class DimensionalRefillUpgradeWrapper extends RefillUpgradeWrapper implem
         ItemStack selectedItem = player.getInventory().getItem(targetHotbarSlot);
 
         if (!selectedItem.isEmpty()) {
-            boolean stashed = false;
-
-            if (isNetworkFirst() && RSBridge.canInsert(network, player)) {
-                ItemResource selectedRes = ItemResource.ofItemStack(selectedItem);
-                long simInsert = storage.insert(selectedRes, selectedItem.getCount(), Action.SIMULATE, actor);
-                if (simInsert >= selectedItem.getCount()) {
-                    long actuallyInserted = storage.insert(selectedRes, selectedItem.getCount(), Action.EXECUTE, actor);
-                    if (actuallyInserted >= selectedItem.getCount()) {
-                        stashed = true;
-                    } else {
-                        int left = selectedItem.getCount() - (int) actuallyInserted;
-                        SafetyRollbackHelper.fallbackToBackpackOrPlayer(selectedItem.copyWithCount(left), storageWrapper, player);
-                        stashed = true;
-                    }
-                }
+            // 先完整模擬是否能收納整個 selectedItem，避免部分插入後回傳 false 導致複製或吞物品
+            boolean canStashAll = canStashSelectedItem(selectedItem, network, storage, actor, player, targetHotbarSlot);
+            if (!canStashAll) {
+                return false;
             }
-
-            if (!stashed) {
-                ItemStack remainder = storageWrapper.getInventoryForUpgradeProcessing().insertItem(selectedItem, false);
-                if (remainder.isEmpty()) {
-                    stashed = true;
-                } else if (canMoveSelectedToInventoryCustom(player, remainder, targetHotbarSlot)) {
-                    player.getInventory().add(remainder);
-                    stashed = true;
-                } else if (RSBridge.canInsert(network, player)) {
-                    ItemResource selectedRes = ItemResource.ofItemStack(remainder);
-                    long actuallyInserted = storage.insert(selectedRes, remainder.getCount(), Action.EXECUTE, actor);
-                    if (actuallyInserted > 0) {
-                        int left = remainder.getCount() - (int) actuallyInserted;
-                        if (left > 0) {
-                            SafetyRollbackHelper.fallbackToBackpackOrPlayer(remainder.copyWithCount(left), storageWrapper, player);
-                        }
-                        stashed = true;
-                    }
-                }
-            }
-
-            if (!stashed) return false;
-
-            player.getInventory().setItem(targetHotbarSlot, ItemStack.EMPTY);
         }
 
-        player.getInventory().selected = targetHotbarSlot;
         long actuallyExtracted = storage.extract(resource, simExtracted, Action.EXECUTE, actor);
-        if (actuallyExtracted > 0) {
-            ItemStack extracted = filter.copyWithCount((int) actuallyExtracted);
-            player.setItemInHand(InteractionHand.MAIN_HAND, extracted);
+        if (actuallyExtracted <= 0) {
+            return false;
+        }
+
+        ItemStack toStash = selectedItem.isEmpty() ? ItemStack.EMPTY : selectedItem.copy();
+        player.getInventory().setItem(targetHotbarSlot, filter.copyWithCount((int) actuallyExtracted));
+        player.getInventory().selected = targetHotbarSlot;
+
+        if (!toStash.isEmpty()) {
+            executeStashSelectedItem(toStash, network, storage, actor, player);
+        }
+
+        return true;
+    }
+
+    private boolean canStashSelectedItem(ItemStack selectedItem, Network network, StorageNetworkComponent storage,
+                                         Actor actor, Player player, int targetHotbarSlot) {
+        int remaining = selectedItem.getCount();
+        boolean canInsertRs = RSBridge.canInsert(network, player);
+
+        if (isNetworkFirst() && canInsertRs) {
+            ItemResource selectedRes = ItemResource.ofItemStack(selectedItem);
+            long simRs = storage.insert(selectedRes, remaining, Action.SIMULATE, actor);
+            remaining -= (int) Math.min(remaining, simRs);
+            if (remaining <= 0) return true;
+        }
+
+        ItemStack simBackpackRem = storageWrapper.getInventoryForUpgradeProcessing().insertItem(selectedItem.copyWithCount(remaining), true);
+        remaining = simBackpackRem.getCount();
+        if (remaining <= 0) return true;
+
+        if (canMoveSelectedToInventoryCustom(player, selectedItem.copyWithCount(remaining), targetHotbarSlot)) {
             return true;
         }
 
+        if (!isNetworkFirst() && canInsertRs) {
+            ItemResource selectedRes = ItemResource.ofItemStack(selectedItem);
+            long simRs = storage.insert(selectedRes, remaining, Action.SIMULATE, actor);
+            remaining -= (int) Math.min(remaining, simRs);
+            if (remaining <= 0) return true;
+        }
+
         return false;
+    }
+
+    private void executeStashSelectedItem(ItemStack toStash, Network network, StorageNetworkComponent storage,
+                                          Actor actor, Player player) {
+        ItemStack remaining = toStash;
+        boolean canInsertRs = RSBridge.canInsert(network, player);
+
+        if (isNetworkFirst() && canInsertRs && !remaining.isEmpty()) {
+            ItemResource selectedRes = ItemResource.ofItemStack(remaining);
+            long inserted = storage.insert(selectedRes, remaining.getCount(), Action.EXECUTE, actor);
+            remaining = inserted >= remaining.getCount() ? ItemStack.EMPTY : remaining.copyWithCount(remaining.getCount() - (int) inserted);
+        }
+
+        if (!remaining.isEmpty()) {
+            remaining = storageWrapper.getInventoryForUpgradeProcessing().insertItem(remaining, false);
+        }
+
+        if (!remaining.isEmpty()) {
+            player.getInventory().add(remaining);
+        }
+
+        if (!remaining.isEmpty() && !isNetworkFirst() && canInsertRs) {
+            ItemResource selectedRes = ItemResource.ofItemStack(remaining);
+            long inserted = storage.insert(selectedRes, remaining.getCount(), Action.EXECUTE, actor);
+            remaining = inserted >= remaining.getCount() ? ItemStack.EMPTY : remaining.copyWithCount(remaining.getCount() - (int) inserted);
+        }
+
+        if (!remaining.isEmpty()) {
+            SafetyRollbackHelper.fallbackToBackpackOrPlayer(remaining, storageWrapper, player);
+        }
     }
 
     private boolean canMoveSelectedToInventoryCustom(Player player, ItemStack stackToMove, int targetSlot) {
@@ -279,10 +309,13 @@ public class DimensionalRefillUpgradeWrapper extends RefillUpgradeWrapper implem
     }
 
     private static int getMissingCountInSlot(ItemStack stack, ItemStack filter) {
+        if (stack.isEmpty()) {
+            return filter.getMaxStackSize();
+        }
         if (ItemStack.isSameItemSameComponents(stack, filter)) {
             return filter.getMaxStackSize() - stack.getCount();
         }
-        return filter.getMaxStackSize();
+        return 0;
     }
 
     private int simulateFillTargetSlot(TargetSlot slot, Player player, IItemHandler playerInvHandler, ItemStack stackToAdd) {

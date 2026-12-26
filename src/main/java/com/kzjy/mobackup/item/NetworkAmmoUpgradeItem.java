@@ -1,34 +1,16 @@
+/*
+ * Copyright (C) 2026 TerrySet
+ * This library is free software; you can redistribute it and/or
+ * modify it under the terms of the GNU Lesser General Public
+ * License as published by the Free Software Foundation; either
+ * version 2.1 of the License, or (at your option) any later version.
+ */
+
 package com.kzjy.mobackup.item;
 
-import java.util.List;
+public class NetworkAmmoUpgradeItem extends AmmoUpgradeItem implements IRSLinkedItem {
 
-import net.minecraft.network.chat.Component;
-import net.minecraft.world.InteractionResult;
-import net.minecraft.world.item.Item;
-import net.minecraft.world.item.ItemStack;
-import net.minecraft.world.item.TooltipFlag;
-import net.minecraft.world.item.context.UseOnContext;
-
-@SuppressWarnings("null")
-public class NetworkAmmoUpgradeItem extends AdvancedAmmoUpgradeItem implements IRSLinkedItem {
-
-    @Override
-    public boolean isDimensional() {
-        return false;
-    }
-
-    @Override
-    public InteractionResult useOn(UseOnContext ctx) {
-        InteractionResult result = handleUseOn(ctx);
-        if (result != InteractionResult.PASS) {
-            return result;
-        }
-        return super.useOn(ctx);
-    }
-
-    @Override
-    public void appendHoverText(ItemStack stack, Item.TooltipContext context, List<Component> tooltip, TooltipFlag flagIn) {
-        super.appendHoverText(stack, context, tooltip, flagIn);
-        IRSLinkedItem.super.appendHoverText(stack, tooltip);
+    public NetworkAmmoUpgradeItem() {
+        super();
     }
 }

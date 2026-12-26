@@ -1,6 +1,6 @@
 {
   "parent": "minecraft:item/generated",
   "textures": {
-    "layer0": "mobackup:item/network_upgrade"
+    "layer0": "mobackup:item/ammo_upgrade"
   }
 }

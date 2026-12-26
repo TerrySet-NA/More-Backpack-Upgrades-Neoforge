@@ -1,10 +1,17 @@
+/*
+ * Copyright (C) 2026 TerrySet
+ * This library is free software; you can redistribute it and/or
+ * modify it under the terms of the GNU Lesser General Public
+ * License as published by the Free Software Foundation; either
+ * version 2.1 of the License, or (at your option) any later version.
+ */
+
 package com.kzjy.mobackup.item;
 
 import java.util.List;
 
 import com.kzjy.mobackup.wrapper.DimensionalNetworkUpgradeWrapper;
 
-import net.minecraft.network.chat.Component;
 import net.p3pp3rf1y.sophisticatedbackpacks.Config;
 import net.p3pp3rf1y.sophisticatedcore.upgrades.UpgradeItemBase;
 import net.p3pp3rf1y.sophisticatedcore.upgrades.UpgradeType;
@@ -26,20 +33,6 @@ public class DimensionalNetworkUpgradeItem extends UpgradeItemBase<DimensionalNe
 
     @Override
     public List<UpgradeConflictDefinition> getUpgradeConflicts() {
-        return List.of(new UpgradeConflictDefinition(
-                item -> item instanceof DimensionalNetworkUpgradeItem,
-                0,
-                Component.translatable("gui.mobackup.status.dimensional_network_only_one_allowed")
-        ));
-    }
-
-    @Override
-    public int getUpgradesPerStorage(String storageType) {
-        return Integer.MAX_VALUE;
-    }
-
-    @Override
-    public int getUpgradesInGroupPerStorage(String storageType) {
-        return Integer.MAX_VALUE;
+        return IMoBackupUpgrade.singleConflict(DimensionalNetworkUpgradeItem.class, "dimensional_network_only_one_allowed");
     }
 }

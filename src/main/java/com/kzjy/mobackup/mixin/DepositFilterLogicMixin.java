@@ -64,6 +64,7 @@ public abstract class DepositFilterLogicMixin implements IDepositFilterLogicExte
     @SuppressWarnings("null")
     @Inject(method = "matchesFilter", at = @At("HEAD"), cancellable = true)
     private void mobackup$onMatchesFilter(ItemStack stack, CallbackInfoReturnable<Boolean> cir) {
+        if (stack.isEmpty()) return;
         if (this.shouldFilterByInventory() && this.mobackup$rsStorage != null) {
             ItemResource resource = ItemResource.ofItemStack(stack);
             // 模擬抽取 1 顆，大於 0 代表 RS 網路已有該項庫存

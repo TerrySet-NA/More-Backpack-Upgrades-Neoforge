@@ -1,30 +1,45 @@
 package com.kzjy.mobackup.core;
 
+import java.util.ArrayDeque;
+import java.util.Deque;
+import javax.annotation.Nullable;
+
 import net.minecraft.world.entity.player.Player;
 
 /**
  * 拾取上下文
- * 用于在物品拾取事件过程中传递玩家实例
- * 使得升级 Wrapper 在执行插入逻辑时能够获取到关联的玩家
+ * 使用堆疊保存當前執行緒中正在拾取物品的玩家實例，
+ * 避免巢狀拾取覆寫外層上下文，並確保在事件結束後完全釋放參考。
  */
 public final class PickupContext {
-    // 使用 ThreadLocal 确保线程安全，防止多线程并发时数据错乱
-    private static final ThreadLocal<Player> TL = new ThreadLocal<>();
-    
-    /**
-     * 将玩家实例压入当前线程上下文
-     */
-    public static void push(Player p) { TL.set(p); }
-    
-    /**
-     * 获取当前线程上下文中的玩家实例
-     */
-    public static Player current() { return TL.get(); }
-    
-    /**
-     * 清理上下文，避免内存泄漏
-     */
-    public static void pop() { TL.remove(); }
-    
+    private static final ThreadLocal<Deque<Player>> STACK = new ThreadLocal<>();
+
+    public static void push(@Nullable Player player) {
+        if (player == null) return;
+        Deque<Player> deque = STACK.get();
+        if (deque == null) {
+            deque = new ArrayDeque<>(2);
+            STACK.set(deque);
+        }
+        deque.push(player);
+    }
+
+    @Nullable
+    public static Player current() {
+        Deque<Player> deque = STACK.get();
+        return (deque != null && !deque.isEmpty()) ? deque.peek() : null;
+    }
+
+    public static void pop() {
+        Deque<Player> deque = STACK.get();
+        if (deque == null) return;
+        if (!deque.isEmpty()) {
+            deque.pop();
+        }
+        if (deque.isEmpty()) {
+            STACK.remove();
+        }
+    }
+
     private PickupContext() {}
 }

@@ -9,39 +9,22 @@
 package com.kzjy.mobackup.item;
 
 import com.kzjy.mobackup.wrapper.DimensionalMagnetUpgradeWrapper;
-import net.minecraft.network.chat.Component;
-import net.minecraft.world.InteractionResult;
-import net.minecraft.world.item.Item;
-import net.minecraft.world.item.ItemStack;
-import net.minecraft.world.item.TooltipFlag;
-import net.minecraft.world.item.context.UseOnContext;
 import net.p3pp3rf1y.sophisticatedbackpacks.Config;
 import net.p3pp3rf1y.sophisticatedcore.upgrades.UpgradeType;
 import net.p3pp3rf1y.sophisticatedcore.upgrades.magnet.MagnetUpgradeItem;
 import net.p3pp3rf1y.sophisticatedcore.upgrades.magnet.MagnetUpgradeWrapper;
 
 import java.util.List;
-import java.util.function.IntSupplier;
 
 @SuppressWarnings("null")
 public class DimensionalMagnetUpgradeItem extends MagnetUpgradeItem implements IRSLinkedItem {
     public static final UpgradeType<MagnetUpgradeWrapper> TYPE = new UpgradeType<>(
             DimensionalMagnetUpgradeWrapper::new);
 
-    private final boolean dimensional;
-
-    public DimensionalMagnetUpgradeItem(IntSupplier radius, IntSupplier filterSlotCount, boolean dimensional) {
-        super(radius, filterSlotCount, Config.SERVER.maxUpgradesPerStorage);
-        this.dimensional = dimensional;
-    }
-
-    public DimensionalMagnetUpgradeItem(IntSupplier radius, IntSupplier filterSlotCount) {
-        this(radius, filterSlotCount, true);
-    }
-
-    @Override
-    public boolean isDimensional() {
-        return dimensional;
+    public DimensionalMagnetUpgradeItem() {
+        super(Config.SERVER.advancedMagnetUpgrade.magnetRange::get,
+                    Config.SERVER.advancedMagnetUpgrade.filterSlots::get, 
+                    Config.SERVER.maxUpgradesPerStorage);
     }
 
     @Override
@@ -51,32 +34,6 @@ public class DimensionalMagnetUpgradeItem extends MagnetUpgradeItem implements I
 
     @Override
     public List<UpgradeConflictDefinition> getUpgradeConflicts() {
-        return List.of(new UpgradeConflictDefinition(item -> item instanceof MagnetUpgradeItem, 0,
-                Component.translatable("gui.mobackup.status.magnet_only_one_allowed")));
-    }
-
-    @Override
-    public InteractionResult useOn(UseOnContext ctx) {
-        InteractionResult result = handleUseOn(ctx);
-        if (result != InteractionResult.PASS) {
-            return result;
-        }
-        return super.useOn(ctx);
-    }
-
-    @Override
-    public void appendHoverText(ItemStack stack, Item.TooltipContext context, List<Component> tooltip, TooltipFlag flagIn) {
-        super.appendHoverText(stack, context, tooltip, flagIn);
-        IRSLinkedItem.super.appendHoverText(stack, tooltip);
-    }
-
-    @Override
-    public int getUpgradesPerStorage(String storageType) {
-        return Integer.MAX_VALUE;
-    }
-
-    @Override
-    public int getUpgradesInGroupPerStorage(String storageType) {
-        return Integer.MAX_VALUE;
+        return IMoBackupUpgrade.singleConflict(MagnetUpgradeItem.class, "magnet_only_one_allowed");
     }
 }

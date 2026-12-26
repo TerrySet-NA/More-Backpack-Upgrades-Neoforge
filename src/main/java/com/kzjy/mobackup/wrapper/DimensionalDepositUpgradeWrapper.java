@@ -59,7 +59,7 @@ public class DimensionalDepositUpgradeWrapper extends DepositUpgradeWrapper impl
         }
 
         // 位置以正在操作 GUI 的玩家 (messageTarget) 為準檢測距離，身分以 actionPlayer 為準
-        Network linkedNetwork = RSBridge.getNetwork(safeLevel, getUpgradeStack(), messageTarget, messageTarget.blockPosition(), BuiltinPermission.INSERT);
+        Network linkedNetwork = RSBridge.getNetwork(safeLevel, getUpgradeStack(), messageTarget, messageTarget.blockPosition(), BuiltinPermission.INSERT, storageWrapper);
         if (linkedNetwork == null) {
             messageTarget.displayClientMessage(Component.translatable("misc.mobackup.no_permission.insert"), true);
             return;
@@ -91,14 +91,21 @@ public class DimensionalDepositUpgradeWrapper extends DepositUpgradeWrapper impl
         }
 
         if (isNetworkFirst()) {
-            Network linkedNetwork = RSBridge.getNetwork(level, getUpgradeStack(), player, BuiltinPermission.EXTRACT);
-            if (linkedNetwork == null) {
-                player.displayClientMessage(Component.translatable("misc.mobackup.no_permission.extract"), true);
-                return transferred;
+            Network linkedNetwork = RSBridge.getNetwork(level, getUpgradeStack(), player, null, BuiltinPermission.EXTRACT, storageWrapper);
+            if (linkedNetwork != null) {
+                transferred.addAll(depositFromRsToHandler(linkedNetwork, targetHandler, player));
             }
-            transferred.addAll(depositFromRsToHandler(linkedNetwork, targetHandler, player));
+            if (!isHandlerFull(targetHandler)) {
+                transferred.addAll(super.depositToHandler(targetHandler));
+            }
         } else {
             transferred.addAll(super.depositToHandler(targetHandler));
+            if (!isHandlerFull(targetHandler)) {
+                Network linkedNetwork = RSBridge.getNetwork(level, getUpgradeStack(), player, null, BuiltinPermission.EXTRACT, storageWrapper);
+                if (linkedNetwork != null) {
+                    transferred.addAll(depositFromRsToHandler(linkedNetwork, targetHandler, player));
+                }
+            }
         }
 
         return transferred;
@@ -120,11 +127,13 @@ public class DimensionalDepositUpgradeWrapper extends DepositUpgradeWrapper impl
                 if (!getFilterLogic().matchesFilter(sample)) continue;
 
                 int maxStackSize = sample.getMaxStackSize();
+                long remainingBudget = ra.amount();
 
-                while (true) {
-                    ItemStack probeStack = itemResource.toItemStack(maxStackSize);
+                while (remainingBudget > 0) {
+                    int want = (int) Math.min(remainingBudget, maxStackSize);
+                    ItemStack probeStack = itemResource.toItemStack(want);
                     ItemStack remainder = ItemHandlerHelper.insertItem(targetHandler, probeStack, true);
-                    int canAccept = maxStackSize - remainder.getCount();
+                    int canAccept = want - remainder.getCount();
                     if (canAccept <= 0) break;
 
                     long simExtracted = sourceStorage.extract(itemResource, canAccept, Action.SIMULATE, actor);
@@ -133,6 +142,7 @@ public class DimensionalDepositUpgradeWrapper extends DepositUpgradeWrapper impl
                     int safeCount = (int) simExtracted;
                     long actuallyExtracted = sourceStorage.extract(itemResource, safeCount, Action.EXECUTE, actor);
                     if (actuallyExtracted <= 0) break;
+                    remainingBudget -= actuallyExtracted;
 
                     ItemStack toInsert = itemResource.toItemStack((int) actuallyExtracted);
                     ItemStack failed = ItemHandlerHelper.insertItem(targetHandler, toInsert, false);
@@ -169,17 +179,13 @@ public class DimensionalDepositUpgradeWrapper extends DepositUpgradeWrapper impl
         List<ItemStack> transferredStacks = new ArrayList<>();
 
         if (isNetworkFirst()) {
-            Network linkedNetworkRaw = RSBridge.getNetwork(level, getUpgradeStack());
-            if (linkedNetworkRaw != null && linkedNetworkRaw.equals(clickedNetwork)) {
-                player.displayClientMessage(Component.translatable("gui.sophisticatedbackpacks.status.nothing_to_deposit"), true);
-                return;
+            Network linkedNetwork = RSBridge.getNetwork(level, getUpgradeStack(), player, null, BuiltinPermission.EXTRACT, storageWrapper);
+            if (linkedNetwork != null && !linkedNetwork.equals(clickedNetwork)) {
+                transferredStacks.addAll(depositFromRsToTargetRs(linkedNetwork, clickedNetwork, player));
+            } else {
+                // 點擊的是自身綁定的 RS 網路（或無法存取其他綁定網路），直接將背包物品存入點擊的 RS 網路
+                transferredStacks.addAll(depositToRsNetwork(clickedNetwork, player));
             }
-            Network linkedNetwork = RSBridge.getNetwork(level, getUpgradeStack(), player, BuiltinPermission.EXTRACT);
-            if (linkedNetwork == null) {
-                player.displayClientMessage(Component.translatable("misc.mobackup.no_permission.extract"), true);
-                return;
-            }
-            transferredStacks.addAll(depositFromRsToTargetRs(linkedNetwork, clickedNetwork, player));
         } else {
             transferredStacks.addAll(depositToRsNetwork(clickedNetwork, player));
         }
@@ -191,9 +197,10 @@ public class DimensionalDepositUpgradeWrapper extends DepositUpgradeWrapper impl
 
     private List<ItemStack> depositFromRsToTargetRs(Network sourceNetwork, Network targetNetwork, @Nullable Player player) {
         List<ItemStack> transferredStacks = new ArrayList<>();
+        if (sourceNetwork.equals(targetNetwork)) return transferredStacks;
         StorageNetworkComponent sourceStorage = sourceNetwork.getComponent(StorageNetworkComponent.class);
         StorageNetworkComponent targetStorage = targetNetwork.getComponent(StorageNetworkComponent.class);
-        if (sourceStorage == null || targetStorage == null) return transferredStacks;
+        if (sourceStorage == null || targetStorage == null || sourceStorage == targetStorage) return transferredStacks;
 
         if (getFilterLogic() instanceof IDepositFilterLogicExtension ext) {
             ext.mobackup$setRsStorage(targetStorage);
@@ -219,8 +226,13 @@ public class DimensionalDepositUpgradeWrapper extends DepositUpgradeWrapper impl
                                 long toRefund = extracted - actuallyInserted;
                                 long refunded = sourceStorage.insert(itemResource, toRefund, Action.EXECUTE, actor);
                                 if (refunded < toRefund) {
-                                    ItemStack lost = itemResource.toItemStack((int) (toRefund - refunded));
-                                    SafetyRollbackHelper.fallbackToBackpackOrPlayer(lost, storageWrapper, player);
+                                    long lostCount = toRefund - refunded;
+                                    int maxStack = Math.max(1, sample.getMaxStackSize());
+                                    while (lostCount > 0) {
+                                        int chunk = (int) Math.min(lostCount, maxStack);
+                                        SafetyRollbackHelper.fallbackToBackpackOrPlayer(itemResource.toItemStack(chunk), storageWrapper, player);
+                                        lostCount -= chunk;
+                                    }
                                 }
                             }
                             if (actuallyInserted > 0) {
@@ -254,29 +266,35 @@ public class DimensionalDepositUpgradeWrapper extends DepositUpgradeWrapper impl
             Actor actor = RSBridge.getActor(player);
 
             for (int slot = 0; slot < backpackInventory.getSlots(); slot++) {
-                ItemStack stackInSlot = backpackInventory.getStackInSlot(slot);
-                if (stackInSlot.isEmpty()) continue;
-                if (!getFilterLogic().matchesFilter(stackInSlot)) continue;
+                while (true) {
+                    ItemStack stackInSlot = backpackInventory.getStackInSlot(slot);
+                    if (stackInSlot.isEmpty()) break;
+                    if (!getFilterLogic().matchesFilter(stackInSlot)) break;
 
-                ItemStack simExtract = backpackInventory.extractItem(slot, stackInSlot.getCount(), true);
-                if (simExtract.isEmpty()) continue;
+                    ItemStack simExtract = backpackInventory.extractItem(slot, stackInSlot.getCount(), true);
+                    if (simExtract.isEmpty()) break;
 
-                ItemResource resource = ItemResource.ofItemStack(simExtract);
-                long simInserted = storage.insert(resource, simExtract.getCount(), Action.SIMULATE, actor);
-                if (simInserted <= 0) continue;
+                    ItemResource resource = ItemResource.ofItemStack(simExtract);
+                    long simInserted = storage.insert(resource, simExtract.getCount(), Action.SIMULATE, actor);
+                    if (simInserted <= 0) break;
 
-                int toExtract = (int) simInserted;
-                ItemStack extracted = backpackInventory.extractItem(slot, toExtract, false);
-                if (extracted.isEmpty()) continue;
+                    int toExtract = (int) simInserted;
+                    ItemStack extracted = backpackInventory.extractItem(slot, toExtract, false);
+                    if (extracted.isEmpty()) break;
 
-                long actuallyInserted = storage.insert(resource, extracted.getCount(), Action.EXECUTE, actor);
-                if (actuallyInserted < extracted.getCount()) {
-                    int leftover = extracted.getCount() - (int) actuallyInserted;
-                    ItemStack refund = extracted.copyWithCount(leftover);
-                    SafetyRollbackHelper.fallbackToBackpackOrPlayer(refund, storageWrapper, player);
-                }
-                if (actuallyInserted > 0) {
-                    transferredStacks.add(extracted.copyWithCount((int) actuallyInserted));
+                    long actuallyInserted = storage.insert(resource, extracted.getCount(), Action.EXECUTE, actor);
+                    if (actuallyInserted < extracted.getCount()) {
+                        int leftover = extracted.getCount() - (int) actuallyInserted;
+                        ItemStack refund = extracted.copyWithCount(leftover);
+                        SafetyRollbackHelper.fallbackToBackpackOrPlayer(refund, storageWrapper, player);
+                    }
+                    if (actuallyInserted > 0) {
+                        transferredStacks.add(extracted.copyWithCount((int) actuallyInserted));
+                    }
+
+                    if (actuallyInserted < extracted.getCount() || simInserted < simExtract.getCount()) {
+                        break;
+                    }
                 }
             }
         } finally {
@@ -290,7 +308,7 @@ public class DimensionalDepositUpgradeWrapper extends DepositUpgradeWrapper impl
     private boolean isHandlerFull(IItemHandler handler) {
         for (int i = 0; i < handler.getSlots(); i++) {
             ItemStack stack = handler.getStackInSlot(i);
-            if (stack.isEmpty() || stack.getCount() < stack.getMaxStackSize()) {
+            if (stack.isEmpty() || stack.getCount() < handler.getSlotLimit(i)) {
                 return false;
             }
         }

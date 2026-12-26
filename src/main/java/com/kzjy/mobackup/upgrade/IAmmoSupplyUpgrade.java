@@ -1,3 +1,11 @@
+/*
+ * Copyright (C) 2026 TerrySet
+ * This library is free software; you can redistribute it and/or
+ * modify it under the terms of the GNU Lesser General Public
+ * License as published by the Free Software Foundation; either
+ * version 2.1 of the License, or (at your option) any later version.
+ */
+
 package com.kzjy.mobackup.upgrade;
 
 import com.kzjy.mobackup.item.IRSLinkedItem;
@@ -37,8 +45,8 @@ public interface IAmmoSupplyUpgrade extends IUpgradeWrapper {
 
     static void setPriorityMode(ItemStack stack, int mode) {
         boolean hasNetwork = supportsNetwork(stack);
-        if (!hasNetwork && mode == PRIORITY_NETWORK) {
-            mode = PRIORITY_BACKPACK;
+        if (mode < PRIORITY_BACKPACK || mode > PRIORITY_NETWORK || (!hasNetwork && mode == PRIORITY_NETWORK)) {
+            mode = hasNetwork ? PRIORITY_NETWORK : PRIORITY_BACKPACK;
         }
         stack.set(ModDataComponents.AMMO_PRIORITY.get(), mode);
     }

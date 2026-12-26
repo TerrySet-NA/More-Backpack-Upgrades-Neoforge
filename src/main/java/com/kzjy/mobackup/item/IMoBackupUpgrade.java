@@ -8,8 +8,18 @@
 
 package com.kzjy.mobackup.item;
 
+import java.util.List;
+
+import net.minecraft.network.chat.Component;
+import net.p3pp3rf1y.sophisticatedcore.upgrades.UpgradeItemBase;
+
 /**
  * 所有 MoBackup 模組自訂升級卡的基礎標記介面
  */
 public interface IMoBackupUpgrade {
+    static List<UpgradeItemBase.UpgradeConflictDefinition> singleConflict(Class<?> targetClass, String statusKey) {
+        return List.of(new UpgradeItemBase.UpgradeConflictDefinition(
+                targetClass::isInstance, 0, Component.translatable("gui.mobackup.status." + statusKey)
+        ));
+    }
 }

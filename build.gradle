@@ -114,9 +114,9 @@ dependencies {
     compileOnly "io.netty:netty-all:4.1.94.Final"
 
     // Mod 依賴 (移除 fg.deobf)
-    implementation "curse.maven:refined-storage-243076:8211701"
-    implementation "curse.maven:sophisticated-core-618298:8838842"
-    implementation "curse.maven:sophisticated-backpacks-422301:8845926"
+    implementation "curse.maven:refined-storage-243076:10555279"
+    implementation "curse.maven:sophisticated-core-618298:10466963"
+    implementation "curse.maven:sophisticated-backpacks-422301:10219337"
     implementation "curse.maven:timeless-and-classics-zero-1028108:10115790"
 }
 
@@ -137,7 +137,7 @@ tasks.withType(ProcessResources).configureEach {
     ]
     inputs.properties replaceProperties
 
-    filesMatching(['META-INF/neoforge.mods.toml']) {
+    filesMatching(['META-INF/neoforge.mods.toml', 'pack.mcmeta']) {
         expand replaceProperties
     }
 }

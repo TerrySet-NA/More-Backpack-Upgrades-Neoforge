@@ -31,8 +31,8 @@ public interface IPriorityRoutingUpgrade {
     }
 
     // 靜態輔助方法：供 GUI / 按鈕直接讀寫 ItemStack，全面使用 Data Component
-    static boolean isNetworkFirst(ItemStack upgradeStack) {
-        return upgradeStack.getOrDefault(ModDataComponents.NETWORK_FIRST.get(), true);
+    static boolean isNetworkFirst(ItemStack upgradeStack, boolean defaultNetworkFirst) {
+        return upgradeStack.getOrDefault(ModDataComponents.NETWORK_FIRST.get(), defaultNetworkFirst);
     }
 
     static void setNetworkFirst(ItemStack upgradeStack, boolean networkFirst) {

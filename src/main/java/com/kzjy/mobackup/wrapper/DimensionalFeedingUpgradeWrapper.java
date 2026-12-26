@@ -74,13 +74,13 @@ public class DimensionalFeedingUpgradeWrapper extends FeedingUpgradeWrapper impl
 
         boolean hungryPlayer = false;
         if (entity instanceof Player carrier) {
-            if (feedPlayerAndGetHungryCustom(carrier, carrier, level)) {
+            if (feedPlayerAndGetHungryCustom(carrier, false, level)) {
                 hungryPlayer = true;
             }
         } else {
             AtomicBoolean stillHungryPlayer = new AtomicBoolean(false);
             level.getEntities(EntityType.PLAYER, new AABB(pos).inflate(FEEDING_RANGE), p -> true)
-                    .forEach(target -> stillHungryPlayer.set(stillHungryPlayer.get() || feedPlayerAndGetHungryCustom(target, null, level)));
+                    .forEach(target -> stillHungryPlayer.set(stillHungryPlayer.get() || feedPlayerAndGetHungryCustom(target, true, level)));
             hungryPlayer = stillHungryPlayer.get();
         }
 
@@ -92,7 +92,7 @@ public class DimensionalFeedingUpgradeWrapper extends FeedingUpgradeWrapper impl
         setCooldown(level, COOLDOWN);
     }
 
-    private boolean feedPlayerAndGetHungryCustom(Player targetPlayer, @Nullable Player actionPlayer, Level level) {
+    private boolean feedPlayerAndGetHungryCustom(Player targetPlayer, boolean isPlacedBlock, Level level) {
         int hungerLevel = 20 - targetPlayer.getFoodData().getFoodLevel();
         if (hungerLevel == 0) {
             return false;
@@ -100,29 +100,29 @@ public class DimensionalFeedingUpgradeWrapper extends FeedingUpgradeWrapper impl
 
         boolean fed;
         if (isNetworkFirst()) {
-            fed = tryFeedingFromRsNetwork(level, hungerLevel, targetPlayer, actionPlayer);
+            fed = tryFeedingFromRsNetwork(level, hungerLevel, targetPlayer, isPlacedBlock);
             if (!fed) {
-                fed = tryFeedingFromBackpackStorage(level, hungerLevel, targetPlayer, actionPlayer);
+                fed = tryFeedingFromBackpackStorage(level, hungerLevel, targetPlayer, isPlacedBlock);
             }
         } else {
-            fed = tryFeedingFromBackpackStorage(level, hungerLevel, targetPlayer, actionPlayer);
+            fed = tryFeedingFromBackpackStorage(level, hungerLevel, targetPlayer, isPlacedBlock);
             if (!fed) {
-                fed = tryFeedingFromRsNetwork(level, hungerLevel, targetPlayer, actionPlayer);
+                fed = tryFeedingFromRsNetwork(level, hungerLevel, targetPlayer, isPlacedBlock);
             }
         }
 
         return fed && targetPlayer.getFoodData().getFoodLevel() < 20;
     }
 
-    private boolean tryFeedingFromRsNetwork(Level level, int hungerLevel, Player targetPlayer, @Nullable Player actionPlayer) {
-        Network network = RSBridge.getNetwork(level, getUpgradeStack(), actionPlayer, this.currentBlockPos, BuiltinPermission.EXTRACT);
+    private boolean tryFeedingFromRsNetwork(Level level, int hungerLevel, Player targetPlayer, boolean isPlacedBlock) {
+        Network network = RSBridge.getNetwork(level, getUpgradeStack(), targetPlayer, this.currentBlockPos, BuiltinPermission.EXTRACT, storageWrapper, isPlacedBlock);
         if (network == null) return false;
 
         StorageNetworkComponent storage = network.getComponent(StorageNetworkComponent.class);
         if (storage == null) return false;
 
         boolean isHurt = targetPlayer.getHealth() < targetPlayer.getMaxHealth() - 0.1F;
-        Actor actor = RSBridge.getActor(actionPlayer);
+        Actor actor = RSBridge.getActor(isPlacedBlock ? null : targetPlayer);
 
         for (ResourceAmount resourceAmount : new ArrayList<>(storage.getAll())) {
             if (resourceAmount.amount() <= 0) continue;
@@ -137,7 +137,7 @@ public class DimensionalFeedingUpgradeWrapper extends FeedingUpgradeWrapper impl
                     if (actuallyExtracted < 1) continue;
 
                     ItemStack foodToEat = candidate.copyWithCount(1);
-                    boolean consumed = executeFeedPlayer(level, targetPlayer, actionPlayer, foodToEat);
+                    boolean consumed = executeFeedPlayer(level, targetPlayer, isPlacedBlock, foodToEat);
 
                     if (consumed) {
                         return true;
@@ -153,7 +153,7 @@ public class DimensionalFeedingUpgradeWrapper extends FeedingUpgradeWrapper impl
         return false;
     }
 
-    private boolean tryFeedingFromBackpackStorage(Level level, int hungerLevel, Player targetPlayer, @Nullable Player actionPlayer) {
+    private boolean tryFeedingFromBackpackStorage(Level level, int hungerLevel, Player targetPlayer, boolean isPlacedBlock) {
         ITrackedContentsItemHandler inventory = storageWrapper.getInventoryForUpgradeProcessing();
         return InventoryHelper.iterate(inventory, (slot, stack) -> {
             boolean isHurt = targetPlayer.getHealth() < targetPlayer.getMaxHealth() - 0.1F;
@@ -163,7 +163,7 @@ public class DimensionalFeedingUpgradeWrapper extends FeedingUpgradeWrapper impl
                 ItemStack extractedFood = inventory.extractItem(slot, 1, false);
                 if (extractedFood.isEmpty()) return false;
 
-                boolean consumed = executeFeedPlayer(level, targetPlayer, actionPlayer, extractedFood);
+                boolean consumed = executeFeedPlayer(level, targetPlayer, isPlacedBlock, extractedFood);
                 if (consumed) {
                     return true;
                 } else {
@@ -177,7 +177,7 @@ public class DimensionalFeedingUpgradeWrapper extends FeedingUpgradeWrapper impl
         }, () -> false, ret -> ret);
     }
 
-    private boolean executeFeedPlayer(Level level, Player targetPlayer, @Nullable Player actionPlayer, ItemStack singleFoodStack) {
+    private boolean executeFeedPlayer(Level level, Player targetPlayer, boolean isPlacedBlock, ItemStack singleFoodStack) {
         ItemStack mainHandItem = targetPlayer.getMainHandItem();
         targetPlayer.getInventory().items.set(targetPlayer.getInventory().selected, singleFoodStack);
 
@@ -188,7 +188,7 @@ public class DimensionalFeedingUpgradeWrapper extends FeedingUpgradeWrapper impl
                         useCopy.getItem().finishUsingItem(useCopy.copy(), level, targetPlayer));
 
                 if (!resultItem.isEmpty()) {
-                    handleLeftovers(resultItem, targetPlayer, actionPlayer, level);
+                    handleLeftovers(resultItem, targetPlayer, isPlacedBlock, level);
                 }
                 return true;
             }
@@ -199,19 +199,20 @@ public class DimensionalFeedingUpgradeWrapper extends FeedingUpgradeWrapper impl
         }
     }
 
-    private void handleLeftovers(ItemStack leftover, Player targetPlayer, @Nullable Player actionPlayer, Level level) {
+    private void handleLeftovers(ItemStack leftover, Player targetPlayer, boolean isPlacedBlock, Level level) {
         if (leftover.isEmpty()) return;
 
-        Network network = RSBridge.getNetwork(level, getUpgradeStack(), actionPlayer, this.currentBlockPos, BuiltinPermission.INSERT);
+        Network network = RSBridge.getNetwork(level, getUpgradeStack(), targetPlayer, this.currentBlockPos, BuiltinPermission.INSERT, storageWrapper, isPlacedBlock);
+        Player actorPlayer = isPlacedBlock ? null : targetPlayer;
         var backpackInv = storageWrapper.getInventoryForUpgradeProcessing();
 
         if (isNetworkFirst()) {
-            if (network != null) leftover = RSRoutingHelper.insertIntoRs(network, leftover, false, actionPlayer);
+            if (network != null) leftover = RSRoutingHelper.insertIntoRs(network, leftover, false, actorPlayer);
             if (!leftover.isEmpty()) leftover = backpackInv.insertItem(leftover, false);
         } else {
             leftover = backpackInv.insertItem(leftover, false);
             if (!leftover.isEmpty() && network != null) {
-                leftover = RSRoutingHelper.insertIntoRs(network, leftover, false, actionPlayer);
+                leftover = RSRoutingHelper.insertIntoRs(network, leftover, false, actorPlayer);
             }
         }
 

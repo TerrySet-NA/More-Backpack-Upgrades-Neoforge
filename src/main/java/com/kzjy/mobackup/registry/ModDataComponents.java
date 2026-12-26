@@ -1,3 +1,11 @@
+/*
+ * Copyright (C) 2026 TerrySet
+ * This library is free software; you can redistribute it and/or
+ * modify it under the terms of the GNU Lesser General Public
+ * License as published by the Free Software Foundation; either
+ * version 2.1 of the License, or (at your option) any later version.
+ */
+
 package com.kzjy.mobackup.registry;
 
 import com.kzjy.mobackup.MoBackup;
@@ -23,13 +31,13 @@ public class ModDataComponents {
                     .persistent(GlobalPos.CODEC)
                     .networkSynchronized(GlobalPos.STREAM_CODEC));
 
-    public static final DeferredHolder<DataComponentType<?>, DataComponentType<Boolean>> IS_DIMENSIONAL =
-            DATA_COMPONENTS.registerComponentType("is_dimensional", builder -> builder
-                    .persistent(Codec.BOOL)
-                    .networkSynchronized(ByteBufCodecs.BOOL));
-
     public static final DeferredHolder<DataComponentType<?>, DataComponentType<Integer>> AMMO_PRIORITY =
             DATA_COMPONENTS.registerComponentType("ammo_priority", builder -> builder
                     .persistent(Codec.INT)
                     .networkSynchronized(ByteBufCodecs.VAR_INT));
+    
+    public static final DeferredHolder<DataComponentType<?>, DataComponentType<Boolean>> AUTO_CHARGE =
+            DATA_COMPONENTS.registerComponentType("auto_charge", builder -> builder
+                    .persistent(Codec.BOOL)
+                    .networkSynchronized(ByteBufCodecs.BOOL));
 }

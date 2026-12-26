@@ -8,7 +8,6 @@
 
 package com.kzjy.mobackup.client.gui;
 
-import com.kzjy.mobackup.core.RSBridge;
 import net.minecraft.network.chat.Component;
 import net.p3pp3rf1y.sophisticatedbackpacks.Config;
 import net.p3pp3rf1y.sophisticatedbackpacks.client.gui.SBPButtonDefinitions;
@@ -24,8 +23,8 @@ public class DimensionalRestockUpgradeTab extends RestockUpgradeTab {
     @SuppressWarnings("null")
     public DimensionalRestockUpgradeTab(ContentsFilteredUpgradeContainer<RestockUpgradeWrapper> upgradeContainer, Position position, StorageScreenBase<?> screen) {
         super(upgradeContainer, position, screen,
-                Component.translatable("gui.mobackup.upgrade." + (RSBridge.isDimensional(upgradeContainer.getUpgradeStack()) ? "dimensional_restock" : "network_restock")),
-                Component.translatable("gui.mobackup.upgrade." + (RSBridge.isDimensional(upgradeContainer.getUpgradeStack()) ? "dimensional_restock.tooltip" : "network_restock.tooltip")));
+                Component.translatable("gui.mobackup.upgrade.network_restock"),
+                Component.translatable("gui.mobackup.upgrade.network_restock.tooltip"));
 
         // 2. 一鍵將背包中目標物品存入 RS 網路按鈕 (x + 3, y + 24)
         addHideableChild(ModGuiControls.createQuickRestockButton(new Position(x + 3, y + 24), getContainer()));

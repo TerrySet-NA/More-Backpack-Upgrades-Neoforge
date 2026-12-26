@@ -8,7 +8,6 @@
 
 package com.kzjy.mobackup.client.gui;
 
-import com.kzjy.mobackup.core.RSBridge;
 import net.minecraft.network.chat.Component;
 import net.p3pp3rf1y.sophisticatedbackpacks.Config;
 import net.p3pp3rf1y.sophisticatedcore.client.gui.StorageScreenBase;
@@ -22,8 +21,8 @@ public class DimensionalFeedingUpgradeTab extends FeedingUpgradeTab {
 
     public DimensionalFeedingUpgradeTab(FeedingUpgradeContainer upgradeContainer, Position position, StorageScreenBase<?> screen) {
         super(upgradeContainer, position, screen,
-                Component.translatable("gui.mobackup.upgrade." + (RSBridge.isDimensional(upgradeContainer.getUpgradeStack()) ? "dimensional_feeding" : "network_feeding")),
-                Component.translatable("gui.mobackup.upgrade." + (RSBridge.isDimensional(upgradeContainer.getUpgradeStack()) ? "dimensional_feeding.tooltip" : "network_feeding.tooltip")));
+                Component.translatable("gui.mobackup.upgrade.network_feeding"),
+                Component.translatable("gui.mobackup.upgrade.network_feeding.tooltip"));
 
         addHideableChild(new ToggleButton<>(
                 new Position(x + 3, y + 24),

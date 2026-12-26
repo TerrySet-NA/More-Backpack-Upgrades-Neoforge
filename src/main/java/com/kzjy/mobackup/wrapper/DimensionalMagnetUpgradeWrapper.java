@@ -15,13 +15,19 @@ import javax.annotation.Nullable;
 
 import com.kzjy.mobackup.core.PickupContext;
 import com.kzjy.mobackup.core.RSBridge;
+import com.kzjy.mobackup.mixin.ExperienceOrbAccessor;
 import com.kzjy.mobackup.mixin.ItemEntityAccessor;
 import com.kzjy.mobackup.upgrade.IPriorityRoutingUpgrade;
 import com.kzjy.mobackup.util.RSRoutingHelper;
+import com.refinedmods.refinedstorage.api.core.Action;
 import com.refinedmods.refinedstorage.api.network.Network;
+import com.refinedmods.refinedstorage.api.network.storage.StorageNetworkComponent;
+import com.refinedmods.refinedstorage.api.storage.Actor;
 import com.refinedmods.refinedstorage.common.security.BuiltinPermission;
+import com.refinedmods.refinedstorage.common.support.resource.FluidResource;
 
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.component.DataComponentPatch;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.sounds.SoundEvents;
 import net.minecraft.sounds.SoundSource;
@@ -33,9 +39,9 @@ import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.Level;
-import net.minecraft.world.level.material.Fluid;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
+import net.neoforged.neoforge.fluids.FluidStack;
 import net.neoforged.neoforge.fluids.capability.IFluidHandler.FluidAction;
 import net.p3pp3rf1y.sophisticatedcore.api.IStorageWrapper;
 import net.p3pp3rf1y.sophisticatedcore.init.ModFluids;
@@ -51,8 +57,6 @@ public class DimensionalMagnetUpgradeWrapper extends MagnetUpgradeWrapper implem
     private static final int COOLDOWN_TICKS = 10;
     private static final int FULL_COOLDOWN_TICKS = 40;
     private BlockPos currentBlockPos = null;
-
-    private static long nextTickTime = Long.MIN_VALUE;
 
     public DimensionalMagnetUpgradeWrapper(IStorageWrapper storageWrapper, ItemStack upgrade, Consumer<ItemStack> upgradeSaveHandler) {
         super(storageWrapper, upgrade, upgradeSaveHandler);
@@ -70,11 +74,12 @@ public class DimensionalMagnetUpgradeWrapper extends MagnetUpgradeWrapper implem
         }
 
         this.currentBlockPos = pos.immutable();
+        Player player = entity instanceof Player p ? p : null;
 
         int cooldown = shouldPickupItems() ? pickupItems(entity, level, pos) : COOLDOWN_TICKS;
 
-        if (shouldPickupXp() && canFillStorageWithXpCustom()) {
-            cooldown = Math.min(cooldown, pickupXpOrbsCustom(entity, level, pos));
+        if (shouldPickupXp()) {
+            cooldown = Math.min(cooldown, pickupXpOrbsCustom(entity, player, level, pos));
         }
 
         if (!(entity instanceof Player)) {
@@ -86,21 +91,43 @@ public class DimensionalMagnetUpgradeWrapper extends MagnetUpgradeWrapper implem
         if (!(entity instanceof Player)) {
             return super.isInCooldown(level);
         }
-
-        long gameTime = level.getGameTime();
-        if (gameTime > nextTickTime) {
-            nextTickTime = gameTime + COOLDOWN_TICKS;
-        }
-        return nextTickTime > gameTime;
+        return level.getGameTime() % COOLDOWN_TICKS != 0;
     }
 
-    private boolean canFillStorageWithXpCustom() {
-        return storageWrapper.getFluidHandler().map(fluidHandler ->
-                fluidHandler.fill(ModFluids.EXPERIENCE_TAG, 1, (Fluid) ModFluids.XP_STILL.get(), FluidAction.SIMULATE) > 0
+    private static FluidResource xpResource() {
+        return new FluidResource(ModFluids.XP_STILL.get(), DataComponentPatch.EMPTY);
+    }
+
+    private static int xpPerPointLiquid() {
+        return Math.max(1, XpHelper.experienceToLiquid(1));
+    }
+
+    private static int alignLiquidToWholeXp(int liquidAmount) {
+        if (liquidAmount <= 0) return 0;
+        int perPoint = xpPerPointLiquid();
+        return (liquidAmount / perPoint) * perPoint;
+    }
+
+    private boolean canFillStorageWithXpCustom(Level level, @Nullable Player player) {
+        boolean canFillTank = storageWrapper.getFluidHandler().map(fluidHandler ->
+                fluidHandler.fill(new FluidStack(ModFluids.XP_STILL.get(), xpPerPointLiquid()), FluidAction.SIMULATE) >= xpPerPointLiquid()
         ).orElse(false);
+        if (canFillTank) {
+            return true;
+        }
+
+        Network network = RSBridge.getNetwork(level, getUpgradeStack(), player, this.currentBlockPos, BuiltinPermission.INSERT, storageWrapper, player == null);
+        if (network == null) {
+            return false;
+        }
+        StorageNetworkComponent storage = network.getComponent(StorageNetworkComponent.class);
+        if (storage == null) {
+            return false;
+        }
+        return storage.insert(xpResource(), xpPerPointLiquid(), Action.SIMULATE, RSBridge.getActor(player)) >= xpPerPointLiquid();
     }
 
-    private int pickupXpOrbsCustom(@Nullable Entity entity, Level level, BlockPos pos) {
+    private int pickupXpOrbsCustom(@Nullable Entity entity, @Nullable Player player, Level level, BlockPos pos) {
         List<ExperienceOrb> xpEntities = level.getEntitiesOfClass(
                 ExperienceOrb.class,
                 new AABB(pos).inflate(((MagnetUpgradeItem) this.upgradeItem).getRadius()),
@@ -109,10 +136,13 @@ public class DimensionalMagnetUpgradeWrapper extends MagnetUpgradeWrapper implem
         if (xpEntities.isEmpty()) {
             return COOLDOWN_TICKS;
         }
+        if (!canFillStorageWithXpCustom(level, player)) {
+            return FULL_COOLDOWN_TICKS;
+        }
 
         int cooldown = COOLDOWN_TICKS;
         for (ExperienceOrb xpOrb : xpEntities) {
-            if (xpOrb.isAlive() && !canNotPickupCustom(xpOrb, entity) && !tryToFillTankCustom(xpOrb, entity, level)) {
+            if (xpOrb.isAlive() && !canNotPickupCustom(xpOrb, entity) && !tryToFillXpCustom(xpOrb, player, level)) {
                 cooldown = FULL_COOLDOWN_TICKS;
                 break;
             }
@@ -120,27 +150,82 @@ public class DimensionalMagnetUpgradeWrapper extends MagnetUpgradeWrapper implem
         return cooldown;
     }
 
-    private boolean tryToFillTankCustom(ExperienceOrb xpOrb, @Nullable Entity entity, Level level) {
-        int amountToTransfer = XpHelper.experienceToLiquid((float) xpOrb.getValue());
-        return storageWrapper.getFluidHandler().map(fluidHandler -> {
-            int amountAdded = fluidHandler.fill(ModFluids.EXPERIENCE_TAG, amountToTransfer, (Fluid) ModFluids.XP_STILL.get(), FluidAction.EXECUTE);
-            if (amountAdded > 0) {
-                Vec3 pos = xpOrb.position();
-                xpOrb.value = 0;
-                xpOrb.discard();
-
-                Player player = entity instanceof Player p ? p : null;
-                if (player != null) {
-                    playXpPickupSound(level, player);
-                }
-
-                if (amountToTransfer > amountAdded) {
-                    level.addFreshEntity(new ExperienceOrb(level, pos.x(), pos.y(), pos.z(), (int) XpHelper.liquidToExperience(amountToTransfer - amountAdded)));
-                }
-                return true;
-            }
+    private boolean tryToFillXpCustom(ExperienceOrb xpOrb, @Nullable Player player, Level level) {
+        ExperienceOrbAccessor orbAccessor = (ExperienceOrbAccessor) xpOrb;
+        int orbCount = Math.max(1, orbAccessor.mobackup$getCount());
+        long totalXpPoints = (long) xpOrb.getValue() * orbCount;
+        if (totalXpPoints <= 0) {
             return false;
-        }).orElse(false);
+        }
+
+        int perPoint = xpPerPointLiquid();
+        int amountToTransfer = (int) Math.min(Integer.MAX_VALUE, totalXpPoints * perPoint);
+        if (amountToTransfer <= 0) {
+            return false;
+        }
+
+        int amountAdded = 0;
+        if (isNetworkFirst()) {
+            amountAdded += fillXpToRs(level, player, amountToTransfer);
+            int remaining = amountToTransfer - amountAdded;
+            if (remaining > 0) {
+                amountAdded += fillXpToTank(remaining);
+            }
+        } else {
+            amountAdded += fillXpToTank(amountToTransfer);
+            int remaining = amountToTransfer - amountAdded;
+            if (remaining > 0) {
+                amountAdded += fillXpToRs(level, player, remaining);
+            }
+        }
+
+        if (amountAdded <= 0) {
+            return false;
+        }
+
+        Vec3 pos = xpOrb.position();
+        xpOrb.value = 0;
+        orbAccessor.mobackup$setCount(0);
+        xpOrb.discard();
+
+        if (player != null) {
+            playXpPickupSound(level, player);
+        }
+
+        long leftoverXp = totalXpPoints - (amountAdded / perPoint);
+        while (leftoverXp > 0) {
+            int spawnVal = (int) Math.min(Integer.MAX_VALUE, leftoverXp);
+            level.addFreshEntity(new ExperienceOrb(level, pos.x(), pos.y(), pos.z(), spawnVal));
+            leftoverXp -= spawnVal;
+        }
+        return true;
+    }
+
+    private int fillXpToRs(Level level, @Nullable Player player, int maxLiquid) {
+        if (maxLiquid <= 0) return 0;
+        Network network = RSBridge.getNetwork(level, getUpgradeStack(), player, this.currentBlockPos, BuiltinPermission.INSERT, storageWrapper, player == null);
+        if (network == null) return 0;
+
+        StorageNetworkComponent storage = network.getComponent(StorageNetworkComponent.class);
+        if (storage == null) return 0;
+
+        FluidResource xpRes = xpResource();
+        Actor actor = RSBridge.getActor(player);
+        long simInserted = storage.insert(xpRes, maxLiquid, Action.SIMULATE, actor);
+        int aligned = alignLiquidToWholeXp((int) Math.min(Integer.MAX_VALUE, simInserted));
+        if (aligned <= 0) return 0;
+
+        return (int) storage.insert(xpRes, aligned, Action.EXECUTE, actor);
+    }
+
+    private int fillXpToTank(int maxLiquid) {
+        if (maxLiquid <= 0) return 0;
+        return storageWrapper.getFluidHandler().map(fluidHandler -> {
+            int simFilled = fluidHandler.fill(new FluidStack(ModFluids.XP_STILL.get(), maxLiquid), FluidAction.SIMULATE);
+            int aligned = alignLiquidToWholeXp(simFilled);
+            if (aligned <= 0) return 0;
+            return fluidHandler.fill(new FluidStack(ModFluids.XP_STILL.get(), aligned), FluidAction.EXECUTE);
+        }).orElse(0);
     }
 
     private int pickupItems(@Nullable Entity entity, Level level, BlockPos pos) {
@@ -184,7 +269,7 @@ public class DimensionalMagnetUpgradeWrapper extends MagnetUpgradeWrapper implem
         IItemHandlerSimpleInserter inventory = storageWrapper.getInventoryForUpgradeProcessing();
 
         if (isNetworkFirst()) {
-            Network network = RSBridge.getNetwork(level, getUpgradeStack(), player, this.currentBlockPos, BuiltinPermission.INSERT);
+            Network network = RSBridge.getNetwork(level, getUpgradeStack(), player, this.currentBlockPos, BuiltinPermission.INSERT, storageWrapper, player == null);
             if (network != null) {
                 stack = RSRoutingHelper.insertIntoRs(network, stack, false, player);
                 if (stack.isEmpty()) {
@@ -216,7 +301,7 @@ public class DimensionalMagnetUpgradeWrapper extends MagnetUpgradeWrapper implem
             }
 
             itemEntity.setItem(remaining);
-            Network network = RSBridge.getNetwork(level, getUpgradeStack(), player, this.currentBlockPos, BuiltinPermission.INSERT);
+            Network network = RSBridge.getNetwork(level, getUpgradeStack(), player, this.currentBlockPos, BuiltinPermission.INSERT, storageWrapper, player == null);
             if (network != null) {
                 ItemStack afterRs = RSRoutingHelper.insertIntoRs(network, remaining, false, player);
                 itemEntity.setItem(afterRs);
@@ -248,10 +333,11 @@ public class DimensionalMagnetUpgradeWrapper extends MagnetUpgradeWrapper implem
         }
 
         Player player = PickupContext.current();
+        BlockPos checkPos = player != null ? player.blockPosition() : this.currentBlockPos;
         var backpackInv = storageWrapper.getInventoryForUpgradeProcessing();
 
         if (isNetworkFirst()) {
-            Network network = RSBridge.getNetwork(level, getUpgradeStack(), player, this.currentBlockPos, BuiltinPermission.INSERT);
+            Network network = RSBridge.getNetwork(level, getUpgradeStack(), player, checkPos, BuiltinPermission.INSERT, storageWrapper);
             if (network != null) {
                 stack = RSRoutingHelper.insertIntoRs(network, stack, simulate, player);
                 if (stack.isEmpty()) return ItemStack.EMPTY;
@@ -261,7 +347,7 @@ public class DimensionalMagnetUpgradeWrapper extends MagnetUpgradeWrapper implem
             stack = backpackInv.insertItem(stack, simulate);
             if (stack.isEmpty()) return ItemStack.EMPTY;
 
-            Network network = RSBridge.getNetwork(level, getUpgradeStack(), player, this.currentBlockPos, BuiltinPermission.INSERT);
+            Network network = RSBridge.getNetwork(level, getUpgradeStack(), player, checkPos, BuiltinPermission.INSERT, storageWrapper);
             if (network != null) {
                 stack = RSRoutingHelper.insertIntoRs(network, stack, simulate, player);
             }

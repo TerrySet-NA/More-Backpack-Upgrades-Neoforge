@@ -52,7 +52,7 @@ public class DimensionalRestockUpgradeWrapper extends RestockUpgradeWrapper impl
         }
 
         // 位置以正在操作 GUI 的玩家 (messageTarget) 為準檢測距離，身分以 actionPlayer 為準
-        Network linkedNetwork = RSBridge.getNetwork(safeLevel, getUpgradeStack(), messageTarget, messageTarget.blockPosition(), BuiltinPermission.EXTRACT);
+        Network linkedNetwork = RSBridge.getNetwork(safeLevel, getUpgradeStack(), messageTarget, messageTarget.blockPosition(), BuiltinPermission.EXTRACT, storageWrapper);
         if (linkedNetwork == null) {
             messageTarget.displayClientMessage(Component.translatable("misc.mobackup.no_permission.extract"), true);
             return;
@@ -76,76 +76,120 @@ public class DimensionalRestockUpgradeWrapper extends RestockUpgradeWrapper impl
     public List<ItemStack> restockFromHandlerWithPriority(IItemHandler sourceHandler, Player player) {
         List<ItemStack> transferred = new ArrayList<>();
         Level level = player.level();
-        StorageNetworkComponent targetStorage = null;
-
-        if (isNetworkFirst()) {
-            Network linkedNetwork = RSBridge.getNetwork(level, getUpgradeStack(), player, BuiltinPermission.INSERT);
-            if (linkedNetwork == null) {
-                player.displayClientMessage(Component.translatable("misc.mobackup.no_permission.insert"), true);
-                return transferred;
-            }
-            targetStorage = linkedNetwork.getComponent(StorageNetworkComponent.class);
-            if (targetStorage == null) return transferred;
-        }
+        Network linkedNetwork = RSBridge.getNetwork(level, getUpgradeStack(), player, null, BuiltinPermission.INSERT, storageWrapper);
+        StorageNetworkComponent targetStorage = linkedNetwork != null ? linkedNetwork.getComponent(StorageNetworkComponent.class) : null;
 
         ITrackedContentsItemHandler backpackInventory = storageWrapper.getInventoryForUpgradeProcessing();
         Actor actor = RSBridge.getActor(player);
 
         for (int slot = 0; slot < sourceHandler.getSlots(); slot++) {
-            ItemStack inSlot = sourceHandler.getStackInSlot(slot);
-            if (inSlot.isEmpty() || !getFilterLogic().matchesFilter(inSlot)) continue;
+            while (true) {
+                ItemStack inSlot = sourceHandler.getStackInSlot(slot);
+                if (inSlot.isEmpty() || !getFilterLogic().matchesFilter(inSlot)) break;
 
-            ItemStack simExtract = sourceHandler.extractItem(slot, inSlot.getCount(), true);
-            if (simExtract.isEmpty()) continue;
+                int beforeCount = inSlot.getCount();
+                ItemStack simExtract = sourceHandler.extractItem(slot, beforeCount, true);
+                if (simExtract.isEmpty()) break;
 
-            int availableCount = simExtract.getCount();
-            int toRs = 0;
-            int toBackpack = 0;
+                int availableCount = simExtract.getCount();
+                int toRs = 0;
+                int toBackpack = 0;
 
-            if (isNetworkFirst()) {
-                ItemResource res = ItemResource.ofItemStack(simExtract);
-                long rsCanAccept = targetStorage.insert(res, availableCount, Action.SIMULATE, actor);
-                toRs = (int) Math.min(availableCount, rsCanAccept);
-            } else {
-                toBackpack = calculateAcceptableForBackpack(backpackInventory, simExtract, availableCount);
-            }
-
-            int totalToMove = isNetworkFirst() ? toRs : toBackpack;
-            if (totalToMove <= 0) continue;
-
-            ItemStack realExtracted = sourceHandler.extractItem(slot, totalToMove, false);
-            if (realExtracted.isEmpty()) continue;
-
-            // 1. 背包模式注入
-            if (toBackpack > 0) {
-                int countForBackpack = Math.min(toBackpack, realExtracted.getCount());
-                ItemStack stackForBackpack = realExtracted.copyWithCount(countForBackpack);
-                ItemStack backpackFailed = backpackInventory.insertItem(stackForBackpack, false);
-
-                if (!backpackFailed.isEmpty()) {
-                    ItemStack containerRejected = ItemHandlerHelper.insertItem(sourceHandler, backpackFailed, false);
-                    if (!containerRejected.isEmpty()) fallbackSafety(containerRejected, player);
+                if (isNetworkFirst()) {
+                    if (targetStorage != null) {
+                        ItemResource res = ItemResource.ofItemStack(simExtract);
+                        long rsCanAccept = targetStorage.insert(res, availableCount, Action.SIMULATE, actor);
+                        toRs = (int) Math.min(availableCount, rsCanAccept);
+                    }
+                    int leftoverForBackpack = availableCount - toRs;
+                    if (leftoverForBackpack > 0) {
+                        toBackpack = calculateAcceptableForBackpack(backpackInventory, simExtract, leftoverForBackpack);
+                    }
+                } else {
+                    toBackpack = calculateAcceptableForBackpack(backpackInventory, simExtract, availableCount);
+                    int leftoverForRs = availableCount - toBackpack;
+                    if (leftoverForRs > 0 && targetStorage != null) {
+                        ItemResource res = ItemResource.ofItemStack(simExtract);
+                        long rsCanAccept = targetStorage.insert(res, leftoverForRs, Action.SIMULATE, actor);
+                        toRs = (int) Math.min(leftoverForRs, rsCanAccept);
+                    }
                 }
-                int backpackMoved = countForBackpack - backpackFailed.getCount();
-                if (backpackMoved > 0) transferred.add(realExtracted.copyWithCount(backpackMoved));
-            }
 
-            // 2. 網路模式注入
-            if (toRs > 0 && targetStorage != null) {
-                int countForRs = Math.min(toRs, realExtracted.getCount());
-                ItemResource res = ItemResource.ofItemStack(realExtracted);
-                long actuallyInserted = targetStorage.insert(res, countForRs, Action.EXECUTE, actor);
+                int totalToMove = toRs + toBackpack;
+                if (totalToMove <= 0) break;
 
-                if (actuallyInserted < countForRs) {
-                    int refund = countForRs - (int) actuallyInserted;
-                    ItemStack refundStack = realExtracted.copyWithCount(refund);
-                    ItemStack containerRejected = ItemHandlerHelper.insertItem(sourceHandler, refundStack, false);
-                    if (!containerRejected.isEmpty()) fallbackSafety(containerRejected, player);
+                ItemStack realExtracted = sourceHandler.extractItem(slot, totalToMove, false);
+                if (realExtracted.isEmpty()) break;
+
+                boolean stoppedEarly = totalToMove < availableCount;
+                int remainingExtracted = realExtracted.getCount();
+
+                // 1. 優先目標與備援目標依序注入
+                if (isNetworkFirst()) {
+                    if (toRs > 0 && targetStorage != null && remainingExtracted > 0) {
+                        int countForRs = Math.min(toRs, remainingExtracted);
+                        remainingExtracted -= countForRs;
+                        if (!insertIntoTargetRs(targetStorage, sourceHandler, realExtracted, countForRs, actor, player, transferred)) {
+                            stoppedEarly = true;
+                        }
+                    }
+                    if (toBackpack > 0 && remainingExtracted > 0) {
+                        int countForBackpack = Math.min(toBackpack, remainingExtracted);
+                        if (!insertIntoBackpack(backpackInventory, sourceHandler, realExtracted, countForBackpack, player, transferred)) {
+                            stoppedEarly = true;
+                        }
+                    }
+                } else {
+                    if (toBackpack > 0 && remainingExtracted > 0) {
+                        int countForBackpack = Math.min(toBackpack, remainingExtracted);
+                        remainingExtracted -= countForBackpack;
+                        if (!insertIntoBackpack(backpackInventory, sourceHandler, realExtracted, countForBackpack, player, transferred)) {
+                            stoppedEarly = true;
+                        }
+                    }
+                    if (toRs > 0 && targetStorage != null && remainingExtracted > 0) {
+                        int countForRs = Math.min(toRs, remainingExtracted);
+                        if (!insertIntoTargetRs(targetStorage, sourceHandler, realExtracted, countForRs, actor, player, transferred)) {
+                            stoppedEarly = true;
+                        }
+                    }
                 }
-                if (actuallyInserted > 0) transferred.add(realExtracted.copyWithCount((int) actuallyInserted));
+
+                // 目標已滿，或來源為無限容器（抽出後數量未減少）時結束該格循環
+                ItemStack afterSlot = sourceHandler.getStackInSlot(slot);
+                if (stoppedEarly || (!afterSlot.isEmpty() && afterSlot.getCount() >= beforeCount)) {
+                    break;
+                }
             }
         }
         return transferred;
+    }
+
+    private boolean insertIntoBackpack(ITrackedContentsItemHandler backpackInventory, IItemHandler sourceHandler,
+                                       ItemStack template, int count, Player player, List<ItemStack> transferred) {
+        ItemStack stackForBackpack = template.copyWithCount(count);
+        ItemStack backpackFailed = backpackInventory.insertItem(stackForBackpack, false);
+        if (!backpackFailed.isEmpty()) {
+            ItemStack containerRejected = ItemHandlerHelper.insertItem(sourceHandler, backpackFailed, false);
+            if (!containerRejected.isEmpty()) fallbackSafety(containerRejected, player);
+        }
+        int backpackMoved = count - backpackFailed.getCount();
+        if (backpackMoved > 0) transferred.add(template.copyWithCount(backpackMoved));
+        return backpackFailed.isEmpty();
+    }
+
+    private boolean insertIntoTargetRs(StorageNetworkComponent targetStorage, IItemHandler sourceHandler,
+                                       ItemStack template, int count, Actor actor, Player player, List<ItemStack> transferred) {
+        ItemResource res = ItemResource.ofItemStack(template);
+        long actuallyInserted = targetStorage.insert(res, count, Action.EXECUTE, actor);
+        if (actuallyInserted < count) {
+            int refund = count - (int) actuallyInserted;
+            ItemStack refundStack = template.copyWithCount(refund);
+            ItemStack containerRejected = ItemHandlerHelper.insertItem(sourceHandler, refundStack, false);
+            if (!containerRejected.isEmpty()) fallbackSafety(containerRejected, player);
+        }
+        if (actuallyInserted > 0) transferred.add(template.copyWithCount((int) actuallyInserted));
+        return actuallyInserted >= count;
     }
 
     public void performRestockAndNotify(Network clickedNetwork, @Nullable Player player) {
@@ -160,17 +204,13 @@ public class DimensionalRestockUpgradeWrapper extends RestockUpgradeWrapper impl
         List<ItemStack> transferredStacks = new ArrayList<>();
 
         if (isNetworkFirst()) {
-            Network linkedNetworkRaw = RSBridge.getNetwork(level, getUpgradeStack());
-            if (linkedNetworkRaw != null && linkedNetworkRaw.equals(clickedNetwork)) {
-                player.displayClientMessage(Component.translatable("gui.sophisticatedbackpacks.status.nothing_to_restock"), true);
-                return;
+            Network linkedNetwork = RSBridge.getNetwork(level, getUpgradeStack(), player, null, BuiltinPermission.INSERT, storageWrapper);
+            if (linkedNetwork != null && !linkedNetwork.equals(clickedNetwork)) {
+                transferredStacks.addAll(restockFromRsToTargetRs(clickedNetwork, linkedNetwork, player));
+            } else {
+                // 點擊的是自身綁定的 RS 網路（或無法存取其他綁定網路），直接從點擊的 RS 網路補貨到背包
+                transferredStacks.addAll(restockFromRsToBackpack(clickedNetwork, player));
             }
-            Network linkedNetwork = RSBridge.getNetwork(level, getUpgradeStack(), player, BuiltinPermission.INSERT);
-            if (linkedNetwork == null) {
-                player.displayClientMessage(Component.translatable("misc.mobackup.no_permission.insert"), true);
-                return;
-            }
-            transferredStacks.addAll(restockFromRsToTargetRs(clickedNetwork, linkedNetwork, player));
         } else {
             transferredStacks.addAll(restockFromRsToBackpack(clickedNetwork, player));
         }
@@ -231,9 +271,10 @@ public class DimensionalRestockUpgradeWrapper extends RestockUpgradeWrapper impl
 
     private List<ItemStack> restockFromRsToTargetRs(Network sourceNetwork, Network targetNetwork, @Nullable Player player) {
         List<ItemStack> transferredStacks = new ArrayList<>();
+        if (sourceNetwork.equals(targetNetwork)) return transferredStacks;
         StorageNetworkComponent sourceStorage = sourceNetwork.getComponent(StorageNetworkComponent.class);
         StorageNetworkComponent targetStorage = targetNetwork.getComponent(StorageNetworkComponent.class);
-        if (sourceStorage == null || targetStorage == null) return transferredStacks;
+        if (sourceStorage == null || targetStorage == null || sourceStorage == targetStorage) return transferredStacks;
 
         Actor actor = RSBridge.getActor(player);
 
@@ -243,22 +284,25 @@ public class DimensionalRestockUpgradeWrapper extends RestockUpgradeWrapper impl
                 ItemStack sample = itemResource.toItemStack(1);
                 if (!getFilterLogic().matchesFilter(sample)) continue;
 
-                while (true) {
-                    long canInsert = targetStorage.insert(itemResource, sample.getMaxStackSize(), Action.SIMULATE, actor);
+                long remainingBudget = ra.amount();
+                while (remainingBudget > 0) {
+                    long want = Math.min(remainingBudget, sample.getMaxStackSize());
+                    long canInsert = targetStorage.insert(itemResource, want, Action.SIMULATE, actor);
                     if (canInsert <= 0) break;
                     long extracted = sourceStorage.extract(itemResource, canInsert, Action.EXECUTE, actor);
                     if (extracted <= 0) break;
+                    remainingBudget -= extracted;
 
                     long actuallyInserted = targetStorage.insert(itemResource, extracted, Action.EXECUTE, actor);
                     if (actuallyInserted < extracted) {
                         long toRefund = extracted - actuallyInserted;
                         long refunded = sourceStorage.insert(itemResource, toRefund, Action.EXECUTE, actor);
                         if (refunded < toRefund) {
-                            ItemStack lostStack = itemResource.toItemStack((int) (toRefund - refunded));
+                            ItemStack lostStack = itemResource.toItemStack((int) Math.min(Integer.MAX_VALUE, toRefund - refunded));
                             fallbackSafety(lostStack, player);
                         }
                     }
-                    if (actuallyInserted > 0) transferredStacks.add(itemResource.toItemStack((int) actuallyInserted));
+                    if (actuallyInserted > 0) transferredStacks.add(itemResource.toItemStack((int) Math.min(Integer.MAX_VALUE, actuallyInserted)));
                     if (actuallyInserted < canInsert) break;
                 }
             }

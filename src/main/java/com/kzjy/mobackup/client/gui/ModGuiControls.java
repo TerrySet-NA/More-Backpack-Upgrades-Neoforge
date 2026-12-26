@@ -1,3 +1,11 @@
+/*
+ * Copyright (C) 2026 TerrySet
+ * This library is free software; you can redistribute it and/or
+ * modify it under the terms of the GNU Lesser General Public
+ * License as published by the Free Software Foundation; either
+ * version 2.1 of the License, or (at your option) any later version.
+ */
+
 package com.kzjy.mobackup.client.gui;
 
 import java.util.Map;
@@ -6,6 +14,7 @@ import com.kzjy.mobackup.MoBackup;
 import com.kzjy.mobackup.upgrade.AmmoUpgradeContainer;
 import com.kzjy.mobackup.upgrade.IAmmoSupplyUpgrade;
 import com.kzjy.mobackup.upgrade.IPriorityRoutingUpgrade;
+import com.kzjy.mobackup.wrapper.DimensionalBatteryUpgradeWrapper;
 
 import net.minecraft.ChatFormatting;
 import net.minecraft.nbt.CompoundTag;
@@ -28,7 +37,7 @@ public class ModGuiControls {
     public static final ResourceLocation RS_WIRELESS_GRID_TEXTURE =
             ResourceLocation.fromNamespaceAndPath(MoBackup.MOD_ID, "textures/button/icon.png");
 
-    private static TextureBlitData PUV(UV uv) {
+    private static TextureBlitData customIcon(UV uv) {
         return new TextureBlitData(
                 RS_WIRELESS_GRID_TEXTURE,
                 new Position(1, 1),
@@ -38,10 +47,33 @@ public class ModGuiControls {
         );
     }
 
+    private static ButtonDefinition.Toggle<Boolean> createActionToggle(UV uv, String titleKey, ChatFormatting titleColor, String descKey) {
+        ToggleButton.StateData state = new ToggleButton.StateData(
+                customIcon(uv),
+                Component.translatable(titleKey).withStyle(titleColor),
+                Component.translatable(descKey).withStyle(ChatFormatting.GRAY)
+        );
+        return ButtonDefinitions.createToggleButtonDefinition(ButtonDefinitions.getBooleanStateData(state, state));
+    }
+
+    private static ToggleButton<Boolean> createActionButton(Position position, UpgradeContainerBase<?, ?> container,
+                                                            ButtonDefinition.Toggle<Boolean> definition, String action) {
+        return new ToggleButton<>(
+                position,
+                definition,
+                button -> container.sendDataToServer(() -> {
+                    CompoundTag tag = new CompoundTag();
+                    tag.putString("mobackup:action", action);
+                    return tag;
+                }),
+                () -> true
+        );
+    }
+
     public static final ButtonDefinition.Toggle<Boolean> PRIORITY_TOGGLE = ButtonDefinitions.createToggleButtonDefinition(
             ButtonDefinitions.getBooleanStateData(
                     new ToggleButton.StateData(
-                            PUV(new UV(16 * 2, 0)),
+                            customIcon(new UV(16 * 2, 0)),
                             Component.translatable("gui.mobackup.button.priority_toggle_rs_1").withStyle(ChatFormatting.AQUA),
                             Component.translatable("gui.mobackup.button.priority_toggle_rs_2").withStyle(ChatFormatting.GRAY),
                             Component.translatable("gui.mobackup.button.priority_toggle_rs_3").withStyle(ChatFormatting.DARK_GRAY).withStyle(ChatFormatting.ITALIC)
@@ -54,16 +86,18 @@ public class ModGuiControls {
     );
 
     public static ToggleButton<Boolean> createPriorityButton(Position position, UpgradeContainerBase<?, ?> container) {
+        boolean defaultNetworkFirst = container.getUpgradeWrapper() instanceof IPriorityRoutingUpgrade priorityUpgrade
+                && priorityUpgrade.getDefaultNetworkFirst();
         return new ToggleButton<>(
                 position,
                 PRIORITY_TOGGLE,
                 button -> {
                     ItemStack stack = container.getUpgradeStack();
-                    boolean newMode = !IPriorityRoutingUpgrade.isNetworkFirst(stack);
+                    boolean newMode = !IPriorityRoutingUpgrade.isNetworkFirst(stack, defaultNetworkFirst);
                     IPriorityRoutingUpgrade.setNetworkFirst(stack, newMode);
                     container.sendBooleanToServer("mobackup:priority", newMode);
                 },
-                () -> IPriorityRoutingUpgrade.isNetworkFirst(container.getUpgradeStack())
+                () -> IPriorityRoutingUpgrade.isNetworkFirst(container.getUpgradeStack(), defaultNetworkFirst)
         );
     }
 
@@ -83,7 +117,7 @@ public class ModGuiControls {
 
                     IAmmoSupplyUpgrade.PRIORITY_NETWORK,
                     new ToggleButton.StateData(
-                            PUV(new UV(16 * 2, 0)),
+                            customIcon(new UV(16 * 2, 0)),
                             Component.translatable("gui.mobackup.button.priority_toggle_rs_1").withStyle(ChatFormatting.AQUA),
                             Component.translatable("gui.mobackup.button.priority_toggle_rs_2").withStyle(ChatFormatting.GRAY),
                             Component.translatable("gui.mobackup.button.priority_toggle_rs_3").withStyle(ChatFormatting.DARK_GRAY).withStyle(ChatFormatting.ITALIC)
@@ -109,59 +143,71 @@ public class ModGuiControls {
         );
     }
 
-    public static final ButtonDefinition.Toggle<Boolean> QUICK_DEPOSIT_TOGGLE = ButtonDefinitions.createToggleButtonDefinition(
-            ButtonDefinitions.getBooleanStateData(
-                    new ToggleButton.StateData(
-                            PUV(new UV(0, 0)),
-                            Component.translatable("gui.mobackup.button.quick_deposit_1").withStyle(ChatFormatting.GREEN),
-                            Component.translatable("gui.mobackup.button.quick_deposit_2").withStyle(ChatFormatting.GRAY)
-                    ),
-                    new ToggleButton.StateData(
-                            PUV(new UV(0, 0)),
-                            Component.translatable("gui.mobackup.button.quick_deposit_1").withStyle(ChatFormatting.GREEN),
-                            Component.translatable("gui.mobackup.button.quick_deposit_2").withStyle(ChatFormatting.GRAY)
-                    )
-            )
-    );
+    public static final ButtonDefinition.Toggle<Boolean> QUICK_DEPOSIT_TOGGLE =
+            createActionToggle(new UV(0, 0), "gui.mobackup.button.quick_deposit_1", ChatFormatting.GREEN, "gui.mobackup.button.quick_deposit_2");
+
+    public static final ButtonDefinition.Toggle<Boolean> QUICK_RESTOCK_TOGGLE =
+            createActionToggle(new UV(16, 0), "gui.mobackup.button.quick_restock_1", ChatFormatting.AQUA, "gui.mobackup.button.quick_restock_2");
+
+    public static final ButtonDefinition.Toggle<Boolean> QUICK_TANK_DEPOSIT_TOGGLE =
+            createActionToggle(new UV(0, 0), "gui.mobackup.button.quick_tank_deposit_1", ChatFormatting.GREEN, "gui.mobackup.button.quick_tank_deposit_2");
+
+    public static final ButtonDefinition.Toggle<Boolean> QUICK_TANK_RESTOCK_TOGGLE =
+            createActionToggle(new UV(16, 0), "gui.mobackup.button.quick_tank_restock_1", ChatFormatting.AQUA, "gui.mobackup.button.quick_tank_restock_2");
+
+    public static final ButtonDefinition.Toggle<Boolean> QUICK_XP_DEPOSIT_TOGGLE =
+            createActionToggle(new UV(0, 0), "gui.mobackup.button.quick_xp_deposit_1", ChatFormatting.GREEN, "gui.mobackup.button.quick_xp_deposit_2");
+
+    public static final ButtonDefinition.Toggle<Boolean> QUICK_XP_RESTOCK_TOGGLE =
+            createActionToggle(new UV(16, 0), "gui.mobackup.button.quick_xp_restock_1", ChatFormatting.AQUA, "gui.mobackup.button.quick_xp_restock_2");
 
     public static ToggleButton<Boolean> createQuickDepositButton(Position position, UpgradeContainerBase<?, ?> container) {
-        return new ToggleButton<>(
-                position,
-                QUICK_DEPOSIT_TOGGLE,
-                button -> container.sendDataToServer(() -> {
-                    CompoundTag tag = new CompoundTag();
-                    tag.putString("mobackup:action", "quick_deposit");
-                    return tag;
-                }),
-                () -> true
-        );
+        return createActionButton(position, container, QUICK_DEPOSIT_TOGGLE, "quick_deposit");
     }
 
-    public static final ButtonDefinition.Toggle<Boolean> QUICK_RESTOCK_TOGGLE = ButtonDefinitions.createToggleButtonDefinition(
+    public static ToggleButton<Boolean> createQuickRestockButton(Position position, UpgradeContainerBase<?, ?> container) {
+        return createActionButton(position, container, QUICK_RESTOCK_TOGGLE, "quick_restock");
+    }
+
+    public static ToggleButton<Boolean> createQuickTankDepositButton(Position position, UpgradeContainerBase<?, ?> container) {
+        return createActionButton(position, container, QUICK_TANK_DEPOSIT_TOGGLE, "quick_tank_deposit");
+    }
+
+    public static ToggleButton<Boolean> createQuickTankRestockButton(Position position, UpgradeContainerBase<?, ?> container) {
+        return createActionButton(position, container, QUICK_TANK_RESTOCK_TOGGLE, "quick_tank_restock");
+    }
+
+    public static ToggleButton<Boolean> createQuickXpDepositButton(Position position, UpgradeContainerBase<?, ?> container) {
+        return createActionButton(position, container, QUICK_XP_DEPOSIT_TOGGLE, "quick_xp_deposit");
+    }
+
+    public static ToggleButton<Boolean> createQuickXpRestockButton(Position position, UpgradeContainerBase<?, ?> container) {
+        return createActionButton(position, container, QUICK_XP_RESTOCK_TOGGLE, "quick_xp_restock");
+    }
+
+    public static final ButtonDefinition.Toggle<Boolean> AUTO_CHARGE_TOGGLE = ButtonDefinitions.createToggleButtonDefinition(
             ButtonDefinitions.getBooleanStateData(
                     new ToggleButton.StateData(
-                            PUV(new UV(16, 0)),
-                            Component.translatable("gui.mobackup.button.quick_restock_1").withStyle(ChatFormatting.AQUA),
-                            Component.translatable("gui.mobackup.button.quick_restock_2").withStyle(ChatFormatting.GRAY)
+                            customIcon(new UV(16 * 2, 0)),
+                            Component.translatable("gui.mobackup.button.auto_charge_on_1").withStyle(ChatFormatting.GREEN),
+                            Component.translatable("gui.mobackup.button.auto_charge_on_2").withStyle(ChatFormatting.GRAY)
                     ),
-                    new ToggleButton.StateData(
-                            PUV(new UV(16, 0)),
-                            Component.translatable("gui.mobackup.button.quick_restock_1").withStyle(ChatFormatting.AQUA),
-                            Component.translatable("gui.mobackup.button.quick_restock_2").withStyle(ChatFormatting.GRAY)
-                    )
+                    GuiHelper.getButtonStateData(new UV(240, 0), Dimension.SQUARE_16, new Position(1, 1),
+                            Component.translatable("gui.mobackup.button.auto_charge_off_1").withStyle(ChatFormatting.RED))
             )
     );
 
-    public static ToggleButton<Boolean> createQuickRestockButton(Position position, UpgradeContainerBase<?, ?> container) {
+    public static ToggleButton<Boolean> createAutoChargeButton(Position position, UpgradeContainerBase<?, ?> container) {
         return new ToggleButton<>(
                 position,
-                QUICK_RESTOCK_TOGGLE,
-                button -> container.sendDataToServer(() -> {
-                    CompoundTag tag = new CompoundTag();
-                    tag.putString("mobackup:action", "quick_restock");
-                    return tag;
-                }),
-                () -> true
+                AUTO_CHARGE_TOGGLE,
+                button -> {
+                    ItemStack stack = container.getUpgradeStack();
+                    boolean next = !DimensionalBatteryUpgradeWrapper.isAutoChargeEnabled(stack);
+                    DimensionalBatteryUpgradeWrapper.setAutoChargeEnabled(stack, next);
+                    container.sendBooleanToServer("mobackup:auto_charge", next);
+                },
+                () -> DimensionalBatteryUpgradeWrapper.isAutoChargeEnabled(container.getUpgradeStack())
         );
     }
 }

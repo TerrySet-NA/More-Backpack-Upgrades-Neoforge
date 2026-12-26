@@ -1,3 +1,11 @@
+/*
+ * Copyright (C) 2026 TerrySet
+ * This library is free software; you can redistribute it and/or
+ * modify it under the terms of the GNU Lesser General Public
+ * License as published by the Free Software Foundation; either
+ * version 2.1 of the License, or (at your option) any later version.
+ */
+
 package com.kzjy.mobackup.compat.tacz;
 
 import java.util.HashSet;
@@ -226,8 +234,11 @@ public final class TaczAmmoAdapter {
 
                 IAmmo ammo = IAmmo.getIAmmoOrNull(stack);
                 if (ammo != null && ammo.isAmmoOfGun(gunStack, stack)) {
-                    ItemStack extracted = inv.extractItem(i, remainingNeed.get(), false);
-                    if (!extracted.isEmpty()) {
+                    while (remainingNeed.get() > 0) {
+                        ItemStack extracted = inv.extractItem(i, remainingNeed.get(), false);
+                        if (extracted.isEmpty()) {
+                            break;
+                        }
                         remainingNeed.addAndGet(-extracted.getCount());
                     }
                     continue;
