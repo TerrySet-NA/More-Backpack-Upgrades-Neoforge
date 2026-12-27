@@ -8,13 +8,9 @@
 
 package com.kzjy.mobackup.mixin.compat.gunsmithlib;
 
-import com.kzjy.mobackup.upgrade.IAmmoSupplyUpgrade;
-
 import net.minecraft.world.item.ItemStack;
 import net.neoforged.neoforge.capabilities.ItemCapability;
 import net.p3pp3rf1y.sophisticatedbackpacks.backpack.BackpackItem;
-import net.p3pp3rf1y.sophisticatedbackpacks.backpack.wrapper.BackpackWrapper;
-import net.p3pp3rf1y.sophisticatedbackpacks.backpack.wrapper.IBackpackWrapper;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Pseudo;
 import org.spongepowered.asm.mixin.injection.At;
@@ -33,11 +29,7 @@ public abstract class CapabilityBasedModCompatMixin {
     )
     private static <T> T mobackup$skipSophisticatedBackpack(ItemStack invItem, ItemCapability<T, Void> capability) {
         if (invItem.getItem() instanceof BackpackItem) {
-            IBackpackWrapper wrapper = BackpackWrapper.fromStack(invItem);
-            if (wrapper != null && wrapper.getUpgradeHandler().getWrappersThatImplement(IAmmoSupplyUpgrade.class)
-                    .stream().anyMatch(IAmmoSupplyUpgrade::isEnabled)) {
-                return null;
-            }
+            return null;
         }
         return invItem.getCapability(capability);
     }
